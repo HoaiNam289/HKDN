@@ -1,4 +1,4 @@
-import { Award, BookOpen, Home, LayoutDashboard, ShieldCheck, User, Users, type LucideIcon } from 'lucide-react';
+import { Award, BookOpen, FileCheck, Home, LayoutDashboard, ShieldCheck, User, Users, type LucideIcon } from 'lucide-react';
 import type { RoleCode } from './auth/AuthContext';
 
 export interface NavItem {
@@ -16,12 +16,18 @@ const studentDashboard: NavItem = {
 const adminDashboard: NavItem = {
   name: 'Quản trị', href: '/dashboard', icon: LayoutDashboard, role: 'ADMIN', exact: true,
 };
+const issuerDashboard: NavItem = {
+  name: 'Không gian Issuer', href: '/issuer/dashboard', icon: FileCheck, role: 'ISSUER', exact: true,
+};
 
 const portalItems: NavItem[] = [
   { name: 'Trang chủ', href: '/home', icon: Home, exact: true },
   studentDashboard,
+  issuerDashboard,
   { name: 'Chứng chỉ của tôi', href: '/student/certificates', icon: Award, role: 'STUDENT' },
   { name: 'Thư viện học liệu', href: '/student/materials', icon: BookOpen, role: 'STUDENT' },
+  { name: 'Quản lý chứng chỉ', href: '/issuer/certificates', icon: Award, role: 'ISSUER' },
+  { name: 'Quản lý học liệu', href: '/issuer/materials', icon: BookOpen, role: 'ISSUER' },
   verify,
   adminDashboard,
 ];
@@ -29,6 +35,7 @@ const portalItems: NavItem[] = [
 const accountItems: NavItem[] = [
   { name: 'Thông tin cá nhân', href: '/student/profile', icon: User, role: 'STUDENT' },
   studentDashboard,
+  issuerDashboard,
   adminDashboard,
 ];
 
