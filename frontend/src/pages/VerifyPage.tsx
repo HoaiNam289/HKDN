@@ -40,6 +40,7 @@ const formatFileSize = (bytes: number): string => {
 };
 
 import { Loader2, AlertTriangle, XCircle, Clock } from 'lucide-react';
+import QrScanner from '../components/verify/QrScanner';
 import {
   verifyByCode,
   verifyByPdf,
@@ -81,6 +82,20 @@ const STATUS_VIEW: Record<VerificationStatus, { label: string; badge: BadgeStatu
     badge: 'danger',
     detail: 'Không đọc được tài liệu. Vui lòng kiểm tra lại file PDF.',
   },
+};
+
+/**
+ * Lay ma chung chi tu noi dung ma QR. Ma QR hien chua ma chung chi; neu sau nay
+ * ma QR chua lien ket dang .../verify?code=XXX thi van doc duoc.
+ */
+const extractCertificateCode = (text: string): string => {
+  const value = text.trim();
+  try {
+    const url = new URL(value);
+    return url.searchParams.get('code')?.trim() || value;
+  } catch {
+    return value;
+  }
 };
 
 /** Hien thi ngay gio theo gio Viet Nam. */
@@ -138,6 +153,13 @@ export const VerifyPage: React.FC = () => {
     }
     setCodeError('');
     void runVerification(() => verifyByCode(certCodeInput));
+  };
+
+  // Handle Verify by QR
+  const handleQrDetected = (text: string) => {
+    const code = extractCertificateCode(text);
+    setCertCodeInput(code);
+    void runVerification(() => verifyByCode(code));
   };
 
   // Handle Verify by PDF
@@ -289,24 +311,7 @@ export const VerifyPage: React.FC = () => {
 
             {/* 2. Quét mã QR tab */}
             {activeTab === 'qr' && (
-              <div className="py-8 px-4 flex flex-col items-center justify-center text-center">
-                <div className="border-2 border-dashed border-slate-300 rounded-2xl p-8 sm:p-10 w-full max-w-md bg-slate-50/50 flex flex-col items-center justify-center gap-3">
-                  <div className="w-16 h-16 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center">
-                    <QrCode className="w-8 h-8 stroke-[1.5]" />
-                  </div>
-                  <div>
-                    <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-700 mb-2">
-                      Tính năng thử nghiệm
-                    </span>
-                    <p className="text-base font-semibold text-slate-700">
-                      Chức năng quét QR đang phát triển
-                    </p>
-                    <p className="text-xs text-slate-400 mt-1 max-w-xs mx-auto">
-                      Vui lòng sử dụng phương thức tra cứu bằng mã chứng chỉ hoặc tải lên tệp PDF.
-                    </p>
-                  </div>
-                </div>
-              </div>
+              <QrScanner onDetected={handleQrDetected} disabled={loading} />
             )}
 
             {/* 3. Upload PDF tab */}
