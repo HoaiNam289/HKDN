@@ -112,7 +112,7 @@ public class CertificateService {
     }
 
     @Transactional
-    public Certificate revoke(UUID id, RevokeCertificateRequest request) {
+    public Certificate revoke(UUID id, RevokeCertificateRequest request, UUID actor) {
         Certificate certificate = find(id);
         if (certificate.getStatus() != CertificateStatus.ISSUED) {
             throw new BusinessException("Only issued certificates can be revoked");
@@ -121,7 +121,7 @@ public class CertificateService {
         certificate.setStatus(CertificateStatus.REVOKED);
         certificate.setRevokedAt(Instant.now());
         certificate.setRevocationReason(reason);
-        audit.record(null, "CERTIFICATE_REVOKED", "CERTIFICATE", id.toString(), reason);
+        audit.record(actor, "CERTIFICATE_REVOKED", "CERTIFICATE", id.toString(), reason);
         return certificate;
     }
 
