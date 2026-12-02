@@ -66,3 +66,28 @@ export const getVerificationHistory = async (
   });
   return data;
 };
+
+/**
+ * Lay anh ma QR (PNG) cua chung chi theo ma chung chi (can dang nhap Admin / Can bo dao tao).
+ * Tra ve null neu chung chi chua co tren he thong.
+ */
+export const getCertificateQrByCode = async (
+  code: string,
+  signal?: AbortSignal,
+): Promise<Blob | null> => {
+  try {
+    const { data: certificate } = await api.get<{ id: string }>(
+      `/certificates/code/${encodeURIComponent(code)}`,
+      { signal },
+    );
+    const { data } = await api.get<Blob>(`/certificates/${encodeURIComponent(certificate.id)}/qr`, {
+      responseType: 'blob',
+      signal,
+    });
+    return data;
+  } catch (error) {
+    const status = (error as { response?: { status?: number } }).response?.status;
+    if (status === 404) return null;
+    throw error;
+  }
+};
