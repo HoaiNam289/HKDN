@@ -23,6 +23,7 @@ import StudentDashboard from './pages/user/StudentDashboard'
 import MyCertificates from './pages/user/MyCertificates'
 import MaterialLibrary from './pages/user/MaterialLibrary'
 import UserProfile from './pages/user/UserProfile'
+import IssuerDashboardPage from './pages/IssuerDashboardPage'
 
 function App() {
   return (
@@ -54,6 +55,17 @@ function App() {
         </Route>
 
         {/* ========== Admin Dashboard (giữ nguyên) ========== */}
+        <Route element={<RequireAuth />}>
+          <Route element={<RequireRole roles={['ISSUER']} />}>
+            <Route path="/issuer" element={<UserLayout />}>
+              <Route index element={<Navigate to="dashboard" replace />} />
+              <Route path="dashboard" element={<IssuerDashboardPage />} />
+              <Route path="certificates" element={<CertificatesPage />} />
+              <Route path="materials" element={<MaterialsPage />} />
+            </Route>
+          </Route>
+        </Route>
+
         <Route element={<RequireAuth />}>
           <Route element={<RequireRole roles={['ADMIN']} />}>
             <Route path="/dashboard" element={<DashboardLayout />}>
