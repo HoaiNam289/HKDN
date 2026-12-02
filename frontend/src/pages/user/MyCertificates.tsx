@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Award,
   Search,
@@ -22,8 +22,8 @@ import {
 } from 'lucide-react';
 import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
-import { mockStudentCertificates } from '../../data/mockStudentData';
 import type { Certificate } from '../../types/types';
+import { listMyCertificates, toUiCertificate, downloadCertificate } from '../../services/certificates';
 
 const formatDate = (dateString: string) => {
   try {
@@ -51,8 +51,15 @@ const MyCertificates: React.FC = () => {
   const [selectedCert, setSelectedCert] = useState<Certificate | null>(null);
   const [copiedTx, setCopiedTx] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [certs, setCerts] = useState<Certificate[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
-  const certs = mockStudentCertificates;
+  useEffect(() => {
+    void listMyCertificates().then((page) => setCerts(page.content.map(toUiCertificate)))
+      .catch(() => setError('Không thể tải danh sách chứng chỉ.'))
+      .finally(() => setLoading(false));
+  }, []);
 
   const filtered = certs.filter((c) => {
     const matchSearch = !searchQuery || c.title.toLowerCase().includes(searchQuery.toLowerCase()) || c.certificateCode.toLowerCase().includes(searchQuery.toLowerCase());
@@ -66,12 +73,28 @@ const MyCertificates: React.FC = () => {
     else { setCopiedCode(true); setTimeout(() => setCopiedCode(false), 2000); }
   };
 
+  const handleDownload = async (certificate: Certificate) => {
+    try {
+      const blob = await downloadCertificate(certificate.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${certificate.certificateCode || certificate.id}.pdf`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setError('Không thể tải file chứng chỉ.');
+    }
+  };
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 page-transition">
-      {/* Demo indicator */}
-      <div className="mb-6 flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium">
+      {error && <div className="mb-6 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">{error}</div>}
+      {loading && <div className="mb-6 text-sm text-slate-500">Đang tải chứng chỉ...</div>}
+      {/* API indicator */}
+      <div className="mb-6 flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
         <Sparkles className="w-3.5 h-3.5" />
-        <span>Dữ liệu minh họa — Chưa kết nối API thực tế</span>
+        <span>Dữ liệu thật từ API</span>
       </div>
 
       {/* Page Header */}
@@ -193,8 +216,8 @@ const MyCertificates: React.FC = () => {
                       <button
                         type="button"
                         className="p-2 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 transition-colors cursor-pointer"
-                        title="Tải chứng chỉ (chưa khả dụng)"
-                        onClick={() => alert('Tính năng tải chứng chỉ sẽ được kết nối với API sau.')}
+                        title="Tải chứng chỉ PDF"
+                        onClick={() => void handleDownload(cert)}
                       >
                         <Download className="w-4 h-4" />
                       </button>
@@ -347,7 +370,7 @@ const MyCertificates: React.FC = () => {
                   <button
                     type="button"
                     className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors cursor-pointer"
-                    onClick={() => alert('Tính năng tải chứng chỉ sẽ được kết nối với API sau.')}
+                    onClick={() => selectedCert && void handleDownload(selectedCert)}
                   >
                     <Download className="w-4 h-4" />
                     Tải chứng chỉ PDF

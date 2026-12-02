@@ -18,6 +18,7 @@ interface AuthContextValue {
   token: string | null
   login: (email: string, password: string) => Promise<AuthUser>
   register: (fullName: string, email: string, password: string) => Promise<void>
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>
   logout: () => void
   hasRole: (role: RoleCode) => boolean
   ready: boolean
@@ -64,6 +65,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     async register(fullName, email, password) {
       await api.post('/auth/register', { fullName, email, password })
+    },
+    async changePassword(currentPassword, newPassword) {
+      await api.post('/auth/change-password', { currentPassword, newPassword })
     },
     logout() {
       setToken(null)

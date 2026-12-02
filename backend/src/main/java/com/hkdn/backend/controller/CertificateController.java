@@ -48,8 +48,9 @@ public class CertificateController {
 
  @GetMapping("/{id}")
  @PreAuthorize("isAuthenticated()")
- public CertificateResponse get(@PathVariable UUID id) {
-  return CertificateResponse.from(service.get(id));
+ public CertificateResponse get(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+  return CertificateResponse.from(service.getForUser(id, UUID.fromString(jwt.getSubject()), jwt.getClaimAsString("email"),
+          new java.util.HashSet<>(jwt.getClaimAsStringList("roles"))));
  }
 
  @GetMapping("/code/{code}")
