@@ -79,7 +79,11 @@ public class CertificateController {
 
  @PostMapping("/{id}/revoke")
  @PreAuthorize("hasAnyRole('ADMIN','ISSUER')")
- public CertificateResponse revoke(@PathVariable UUID id, @Valid @RequestBody RevokeCertificateRequest r) {
-  return CertificateResponse.from(service.revoke(id, r));
+ public CertificateResponse revoke(
+         @PathVariable UUID id,
+         @Valid @RequestBody RevokeCertificateRequest r,
+         @AuthenticationPrincipal Jwt jwt
+ ) {
+  return CertificateResponse.from(service.revoke(id, r, UUID.fromString(jwt.getSubject())));
  }
 }
