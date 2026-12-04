@@ -136,9 +136,11 @@ export const VerifyPage: React.FC = () => {
   };
 
   // Mo trang voi /verify?code=... (lien ket chia se, ma QR) thi tu dong xac thuc
+  // URL query parameters are external input used to initialize the form.
   React.useEffect(() => {
     const codeFromUrl = new URLSearchParams(window.location.search).get('code');
     if (codeFromUrl && codeFromUrl.trim()) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setCertCodeInput(codeFromUrl);
       void runVerification(() => verifyByCode(codeFromUrl));
     }

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BookOpen,
   Search,
@@ -20,8 +20,8 @@ import {
 } from 'lucide-react';
 import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
-import { mockStudentMaterials } from '../../data/mockStudentData';
 import type { Material } from '../../types/types';
+import { downloadMaterialVersion, listMaterialVersions, listMaterials } from '../../services/materials';
 
 const formatFileSize = (bytes: number): string => {
   if (!bytes || bytes <= 0) return '0 B';
@@ -52,8 +52,41 @@ const MaterialLibrary: React.FC = () => {
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [selectedMaterial, setSelectedMaterial] = useState<Material | null>(null);
   const [showVersions, setShowVersions] = useState<string | null>(null);
+  const [materials, setMaterials] = useState<Material[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
-  const materials = mockStudentMaterials;
+  useEffect(() => {
+    void listMaterials({ page: 0, size: 100 }).then((page) => setMaterials(page.content.map((material) => ({
+      id: material.id,
+      title: material.title,
+      subject: material.subject ?? 'Chưa phân loại',
+      fileName: 'Chưa có phiên bản',
+      fileSize: 0,
+      uploadDate: material.createdAt,
+      uploaderName: material.owner?.fullName ?? 'Không xác định',
+      version: `v${material.currentVersion}`,
+      versions: [],
+      signatureStatus: 'unsigned',
+      description: material.description ?? undefined,
+    })))).catch(() => setError('Không thể tải thư viện học liệu.')).finally(() => setLoading(false));
+  }, []);
+
+  const handleDownload = async (material: Material) => {
+    try {
+      const versions = await listMaterialVersions(material.id);
+      if (!versions[0]) throw new Error('No version');
+      const blob = await downloadMaterialVersion(versions[0].id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = versions[0].originalFilename;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setError('Không thể tải học liệu này.');
+    }
+  };
   const subjects = [...new Set(materials.map((m) => m.subject))];
 
   const filtered = materials.filter((m) => {
@@ -65,10 +98,12 @@ const MaterialLibrary: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 page-transition">
-      {/* Demo indicator */}
-      <div className="mb-6 flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium">
+      {error && <div className="mb-6 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">{error}</div>}
+      {loading && <div className="mb-6 text-sm text-slate-500">Đang tải học liệu...</div>}
+      {/* API indicator */}
+      <div className="mb-6 flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
         <Sparkles className="w-3.5 h-3.5" />
-        <span>Dữ liệu minh họa — Chưa kết nối API thực tế</span>
+        <span>Dữ liệu thật từ API</span>
       </div>
 
       {/* Page Header */}
@@ -240,7 +275,7 @@ const MaterialLibrary: React.FC = () => {
                   <button
                     type="button"
                     className="text-xs text-emerald-600 hover:text-emerald-800 font-medium flex items-center gap-1 cursor-pointer"
-                    onClick={() => alert('Tính năng tải tài liệu sẽ được kết nối với API sau.')}
+                    onClick={() => void handleDownload(mat)}
                   >
                     <Download className="w-3.5 h-3.5" />
                     Tải xuống
@@ -293,7 +328,7 @@ const MaterialLibrary: React.FC = () => {
                       type="button"
                       className="p-2 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 transition-colors cursor-pointer"
                       title="Tải xuống"
-                      onClick={() => alert('Tính năng tải tài liệu sẽ được kết nối với API sau.')}
+                      onClick={() => void handleDownload(mat)}
                     >
                       <Download className="w-4 h-4" />
                     </button>
@@ -413,7 +448,7 @@ const MaterialLibrary: React.FC = () => {
                   <button
                     type="button"
                     className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors cursor-pointer"
-                    onClick={() => alert('Tính năng tải tài liệu sẽ được kết nối với API sau.')}
+                    onClick={() => selectedMaterial && void handleDownload(selectedMaterial)}
                   >
                     <Download className="w-4 h-4" />
                     Tải tài liệu

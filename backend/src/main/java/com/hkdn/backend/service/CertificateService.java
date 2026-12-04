@@ -21,6 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.Set;
+import org.springframework.security.access.AccessDeniedException;
 
 @Service
 public class CertificateService {
@@ -72,6 +74,16 @@ public class CertificateService {
 
     @Transactional(readOnly = true)
     public Certificate get(UUID id) { return find(id); }
+
+    @Transactional(readOnly = true)
+    public Certificate getForUser(UUID id, UUID actor, String email, Set<String> roles) {
+        Certificate certificate = find(id);
+        if (roles.contains("ADMIN") || roles.contains("ISSUER")
+                || (email != null && email.equalsIgnoreCase(certificate.getRecipientEmail()))) {
+            return certificate;
+        }
+        throw new AccessDeniedException("You cannot access this certificate");
+    }
 
     @Transactional
     public Certificate update(UUID id, CertificateUpdateRequest request) {

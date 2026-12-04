@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import {
   Plus,
   Search,
@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 
 import type { Certificate } from '../types/types';
-import { mockCertificates } from '../data/mockCertificates';
+import { createCertificate, listCertificates, revokeCertificate, toUiCertificate } from '../services/certificates';
 import PageHeader from '../components/common/PageHeader';
 import StatusBadge from '../components/common/StatusBadge';
 import Button from '../components/common/Button';
@@ -26,8 +26,9 @@ import CertificateCard from '../components/certificates/CertificateCard';
 import CertificateQrPanel from '../components/verify/CertificateQrPanel';
 
 export const CertificatesPage: React.FC = () => {
-  // Local state for certificates list initialized from mockCertificates
-  const [certificates, setCertificates] = useState<Certificate[]>(mockCertificates);
+  const [certificates, setCertificates] = useState<Certificate[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [apiError, setApiError] = useState('');
 
   // Filters state
   const [searchQuery, setSearchQuery] = useState('');
@@ -51,6 +52,23 @@ export const CertificatesPage: React.FC = () => {
 
   // Copy hash helper state
   const [copiedTx, setCopiedTx] = useState(false);
+
+  const loadCertificates = async () => {
+    setLoading(true);
+    try {
+      const page = await listCertificates({ page: 0, size: 100 });
+      setCertificates(page.content.map(toUiCertificate));
+      setApiError('');
+    } catch {
+      setApiError('Không thể tải danh sách chứng chỉ từ máy chủ.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Load the external API data once when the page mounts.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { void loadCertificates(); }, []);
 
   // Filtered certificates calculation
   const filteredCertificates = useMemo(() => {
@@ -139,7 +157,7 @@ export const CertificatesPage: React.FC = () => {
   };
 
   // Handle Create Certificate submit
-  const handleCreateSubmit = (e: React.FormEvent) => {
+  const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     const errors: { title?: string; holderName?: string; holderEmail?: string } = {};
@@ -160,27 +178,20 @@ export const CertificatesPage: React.FC = () => {
       return;
     }
 
-    // Generate simulated certificate (Local State only)
-    const newIdNum = certificates.length + 1;
-    const certCode = `CERT-2024-${String(newIdNum).padStart(3, '0')}`;
-    const randomHex = Array.from({ length: 64 }, () =>
-      Math.floor(Math.random() * 16).toString(16)
-    ).join('');
-
-    const newCertificate: Certificate = {
-      id: `cert-${Date.now()}`,
-      certificateCode: certCode,
-      title: formTitle.trim(),
-      holderName: formHolderName.trim(),
-      holderEmail: formHolderEmail.trim(),
-      issuerName: 'Trường Đại học Bách Khoa EduCertify',
-      issueDate: new Date().toISOString().split('T')[0],
-      status: 'verified',
-      description: formDescription.trim() || undefined,
-      txHash: `0x${randomHex}`,
-    };
-
-    setCertificates([newCertificate, ...certificates]);
+    try {
+      const created = await createCertificate({
+        code: `CERT-${new Date().getFullYear()}-${Date.now()}`,
+        title: formTitle.trim(),
+        recipientName: formHolderName.trim(),
+        recipientEmail: formHolderEmail.trim(),
+        issuerName: 'EduCertify',
+        description: formDescription.trim() || undefined,
+      });
+      setCertificates((current) => [toUiCertificate(created), ...current]);
+    } catch {
+      setApiError('Không thể tạo chứng chỉ. Kiểm tra quyền và dữ liệu nhập.');
+      return;
+    }
 
     // Reset form and close modal
     setFormTitle('');
@@ -192,15 +203,16 @@ export const CertificatesPage: React.FC = () => {
   };
 
   // Handle Revoke Confirmation
-  const handleConfirmRevoke = () => {
+  const handleConfirmRevoke = async () => {
     if (!certToRevoke) return;
-
-    setCertificates((prev) =>
-      prev.map((c) =>
-        c.id === certToRevoke.id ? { ...c, status: 'revoked' } : c
-      )
-    );
-
+    const reason = window.prompt('Lý do thu hồi chứng chỉ:', 'Theo yêu cầu của đơn vị cấp')?.trim();
+    if (!reason) return;
+    try {
+      const revoked = await revokeCertificate(certToRevoke.id, reason);
+      setCertificates((prev) => prev.map((c) => c.id === revoked.id ? toUiCertificate(revoked) : c));
+    } catch {
+      setApiError('Không thể thu hồi chứng chỉ.');
+    }
     setCertToRevoke(null);
   };
 
@@ -219,7 +231,7 @@ export const CertificatesPage: React.FC = () => {
           <div className="flex items-center gap-3">
             <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
               <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-              Dữ liệu minh họa
+              Dữ liệu từ API
             </span>
             <Button
               variant="primary"
@@ -298,6 +310,8 @@ export const CertificatesPage: React.FC = () => {
         {/* Sub-bar: Counter & Illustrative notice */}
         <div className="mt-4 pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between text-xs text-slate-500 gap-2">
           <div>
+            {apiError && <p className="mb-2 text-sm text-red-600">{apiError}</p>}
+            {loading && <p className="mb-2 text-sm text-slate-500">Đang tải dữ liệu...</p>}
             Hiển thị <span className="font-semibold text-slate-800">{filteredCertificates.length}</span> / {certificates.length} chứng chỉ
           </div>
           <div className="italic text-slate-400">

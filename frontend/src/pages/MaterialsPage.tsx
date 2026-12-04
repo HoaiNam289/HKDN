@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import {
   Upload,
   Search,
@@ -16,8 +16,8 @@ import {
   Clock,
   AlertCircle,
 } from 'lucide-react';
-import type { Material, MaterialVersion } from '../types/types';
-import { mockMaterials } from '../data/mockMaterials';
+import type { Material } from '../types/types';
+import { createMaterial, listMaterials, uploadMaterialVersion } from '../services/materials';
 import Button from '../components/common/Button';
 import Input from '../components/common/Input';
 import Modal from '../components/common/Modal';
@@ -97,8 +97,9 @@ const renderSignatureBadge = (status: Material['signatureStatus']) => {
 };
 
 export const MaterialsPage: React.FC = () => {
-  // Materials state (seeded from mockMaterials)
-  const [materials, setMaterials] = useState<Material[]>(mockMaterials);
+  const [materials, setMaterials] = useState<Material[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [apiError, setApiError] = useState('');
 
   // Filter states
   const [searchQuery, setSearchQuery] = useState('');
@@ -118,6 +119,33 @@ export const MaterialsPage: React.FC = () => {
   const [isDragging, setIsDragging] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const loadMaterials = async () => {
+    setLoading(true);
+    try {
+      const page = await listMaterials({ page: 0, size: 100 });
+      setMaterials(page.content.map((material) => ({
+        id: material.id,
+        title: material.title,
+        subject: material.subject ?? 'Chưa phân loại',
+        fileName: 'Chưa có phiên bản',
+        fileSize: 0,
+        uploadDate: material.createdAt,
+        uploaderName: material.owner?.fullName ?? 'Không xác định',
+        version: `v${material.currentVersion}`,
+        versions: [],
+        signatureStatus: 'unsigned',
+        description: material.description ?? undefined,
+      })));
+    } catch {
+      setApiError('Không thể tải danh sách học liệu từ máy chủ.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { void loadMaterials(); }, []);
 
   // Filtered materials
   const filteredMaterials = useMemo(() => {
@@ -198,8 +226,8 @@ export const MaterialsPage: React.FC = () => {
     }
   };
 
-  // Submit Upload Form (simulated: add to local state and close)
-  const handleSubmitUpload = (e: React.FormEvent) => {
+  // Submit Upload Form through the backend API.
+  const handleSubmitUpload = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!uploadTitle.trim()) {
@@ -212,37 +240,23 @@ export const MaterialsPage: React.FC = () => {
       return;
     }
 
-    const todayStr = new Date().toISOString().split('T')[0];
-    const newVersion: MaterialVersion = {
-      version: 'v1.0.0',
-      uploadDate: todayStr,
-      uploaderName: 'Quản trị viên EduCertify',
-      fileSize: uploadedFile.size,
-      signatureStatus: 'unsigned',
-    };
-
-    const newMaterial: Material = {
-      id: `mat-${Date.now()}`,
-      title: uploadTitle.trim(),
-      subject: uploadSubject,
-      fileName: uploadedFile.name,
-      fileSize: uploadedFile.size,
-      uploadDate: todayStr,
-      uploaderName: 'Quản trị viên EduCertify',
-      version: 'v1.0.0',
-      versions: [newVersion],
-      signatureStatus: 'unsigned',
-      description: uploadDescription.trim() || undefined,
-    };
-
-    setMaterials((prev) => [newMaterial, ...prev]);
-    handleCloseUploadModal();
+    try {
+      const material = await createMaterial({ title: uploadTitle.trim(), subject: uploadSubject, description: uploadDescription.trim() || undefined });
+      await uploadMaterialVersion(material.id, uploadedFile);
+      setApiError('');
+      await loadMaterials();
+      handleCloseUploadModal();
+    } catch {
+      setUploadError('Không thể upload học liệu. Vui lòng kiểm tra đăng nhập và file PDF.');
+    }
   };
 
   return (
     <div className="w-full min-h-screen bg-[#F8FAFC] p-4 sm:p-6 lg:p-8 font-sans">
       <div className="max-w-7xl mx-auto space-y-6">
         {/* Page Header */}
+        {apiError && <p className="text-sm text-red-600">{apiError}</p>}
+        {loading && <p className="text-sm text-slate-500">Đang tải dữ liệu...</p>}
         <PageHeader
           title="Quản lý Học liệu số"
           description="Upload, quản lý và xác thực tài liệu học tập"

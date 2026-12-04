@@ -90,6 +90,33 @@ Quan trọng: Trên máy khởi tạo đã dùng URL cứng jdbc:postgresql://12
 
 Không ghi mật khẩu thật vào application.properties hoặc commit file chứa mật khẩu.
 
+5.1. Cấu hình JWT và profile dev
+
+Backend bắt buộc phải có biến môi trường `JWT_SECRET` dài tối thiểu 32 bytes. Khi phát triển local, sử dụng profile `dev` để bật các thành phần chỉ dành cho môi trường phát triển, chẳng hạn bootstrap tài khoản Admin. Không dùng profile `dev` hoặc tài khoản bootstrap mặc định trên môi trường production.
+
+Mở PowerShell tại thư mục repo và thiết lập cấu hình cho Terminal hiện tại:
+
+```powershell
+cd backend
+$env:DB_URL = "jdbc:postgresql://127.0.0.1:5432/hkdn"
+$env:DB_USERNAME = "postgres"
+$env:DB_PASSWORD = Read-Host "Nhap mat khau PostgreSQL"
+$env:JWT_SECRET = Read-Host "Nhap JWT_SECRET (it nhat 32 bytes)"
+$env:SPRING_PROFILES_ACTIVE = "dev"
+$env:BOOTSTRAP_ADMIN_ENABLED = "true"
+$env:ADMIN_EMAIL = "admin@example.com"
+$env:ADMIN_PASSWORD = Read-Host "Nhap mat khau Admin (it nhat 12 ky tu)"
+.\mvnw.cmd spring-boot:run
+```
+
+Có thể chỉ định profile bằng tham số Maven thay cho biến môi trường:
+
+```powershell
+.\mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=dev
+```
+
+`JWT_SECRET`, `ADMIN_PASSWORD` và thông tin database chỉ có hiệu lực trong Terminal hiện tại; cần thiết lập lại khi mở Terminal mới. Không commit các giá trị bí mật này vào Git.
+
 Mở Terminal PowerShell số 1 tại thư mục repo:
 
 cd backend

@@ -24,7 +24,7 @@ import { useAuth } from '../../auth/AuthContext';
 
 const UserProfile: React.FC = () => {
   const navigate = useNavigate();
-  const { user, logout } = useAuth();
+  const { user, logout, changePassword } = useAuth();
   const student = { ...mockCurrentStudent, fullName: user?.fullName ?? '', email: user?.email ?? '' };
 
   const [isEditing, setIsEditing] = useState(false);
@@ -53,7 +53,7 @@ const UserProfile: React.FC = () => {
     setIsEditing(false);
   };
 
-  const handleChangePassword = () => {
+  const handleChangePassword = async () => {
     if (!passwordForm.currentPassword || !passwordForm.newPassword || !passwordForm.confirmPassword) {
       alert('Vui lòng điền đầy đủ thông tin.');
       return;
@@ -62,9 +62,14 @@ const UserProfile: React.FC = () => {
       alert('Mật khẩu mới không khớp.');
       return;
     }
-    alert('Tính năng đổi mật khẩu sẽ được kết nối với API sau.');
-    setShowPasswordForm(false);
-    setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    try {
+      await changePassword(passwordForm.currentPassword, passwordForm.newPassword);
+      alert('Đổi mật khẩu thành công.');
+      setShowPasswordForm(false);
+      setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    } catch {
+      alert('Không thể đổi mật khẩu. Vui lòng kiểm tra mật khẩu hiện tại.');
+    }
   };
 
   const handleLogout = () => {
