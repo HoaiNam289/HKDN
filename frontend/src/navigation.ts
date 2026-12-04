@@ -28,6 +28,7 @@ const portalItems: NavItem[] = [
   { name: 'Thư viện học liệu', href: '/student/materials', icon: BookOpen, role: 'STUDENT' },
   { name: 'Quản lý chứng chỉ', href: '/issuer/certificates', icon: Award, role: 'ISSUER' },
   { name: 'Quản lý học liệu', href: '/issuer/materials', icon: BookOpen, role: 'ISSUER' },
+  { name: 'Lịch sử xác thực', href: '/issuer/verifications', icon: History, role: 'ISSUER' },
   verify,
   adminDashboard,
 ];

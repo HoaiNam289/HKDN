@@ -62,6 +62,7 @@ function App() {
               <Route path="dashboard" element={<IssuerDashboardPage />} />
               <Route path="certificates" element={<CertificatesPage />} />
               <Route path="materials" element={<MaterialsPage />} />
+              <Route path="verifications" element={<VerificationHistoryPage />} />
             </Route>
           </Route>
         </Route>
