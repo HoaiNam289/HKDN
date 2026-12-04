@@ -9,6 +9,9 @@ export type VerificationStatus =
   | 'NOT_FOUND'
   | 'INVALID';
 
+/** CONFIRMED: ma bam co tren chuoi; MISMATCH: khong co tren chuoi; UNAVAILABLE: chua ket noi Blockchain. */
+export type BlockchainStatus = 'CONFIRMED' | 'MISMATCH' | 'UNAVAILABLE';
+
 export interface VerificationResult {
   status: VerificationStatus;
   signatureValid: boolean;
@@ -22,6 +25,8 @@ export interface VerificationResult {
   message: string;
   contentHash: string | null;
   blockchainTxHash: string | null;
+  /** Ket qua doi chieu Blockchain; null khi chung chi chua den buoc doi chieu. */
+  blockchainStatus: BlockchainStatus | null;
 }
 
 export interface VerificationLog {
@@ -65,4 +70,29 @@ export const getVerificationHistory = async (
     params: { page, size },
   });
   return data;
+};
+
+/**
+ * Lay anh ma QR (PNG) cua chung chi theo ma chung chi (can dang nhap Admin / Can bo dao tao).
+ * Tra ve null neu chung chi chua co tren he thong.
+ */
+export const getCertificateQrByCode = async (
+  code: string,
+  signal?: AbortSignal,
+): Promise<Blob | null> => {
+  try {
+    const { data: certificate } = await api.get<{ id: string }>(
+      `/certificates/code/${encodeURIComponent(code)}`,
+      { signal },
+    );
+    const { data } = await api.get<Blob>(`/certificates/${encodeURIComponent(certificate.id)}/qr`, {
+      responseType: 'blob',
+      signal,
+    });
+    return data;
+  } catch (error) {
+    const status = (error as { response?: { status?: number } }).response?.status;
+    if (status === 404) return null;
+    throw error;
+  }
 };

@@ -12,6 +12,7 @@ import CertificatesPage from './pages/CertificatesPage'
 import MaterialsPage from './pages/MaterialsPage'
 import UsersPage from './pages/UsersPage'
 import VerifyPage from './pages/VerifyPage'
+import VerificationHistoryPage from './pages/VerificationHistoryPage'
 import RegisterPage from './pages/RegisterPage'
 import { AuthProvider } from './auth/AuthContext'
 import { RequireAuth, RequireRole } from './auth/RouteGuards'
@@ -61,6 +62,7 @@ function App() {
               <Route path="dashboard" element={<IssuerDashboardPage />} />
               <Route path="certificates" element={<CertificatesPage />} />
               <Route path="materials" element={<MaterialsPage />} />
+              <Route path="verifications" element={<VerificationHistoryPage />} />
             </Route>
           </Route>
         </Route>
@@ -72,6 +74,7 @@ function App() {
               <Route path="certificates" element={<CertificatesPage />} />
               <Route path="materials" element={<MaterialsPage />} />
               <Route path="users" element={<UsersPage />} />
+              <Route path="verifications" element={<VerificationHistoryPage />} />
             </Route>
           </Route>
         </Route>

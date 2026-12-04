@@ -23,6 +23,7 @@ import Button from '../components/common/Button';
 import Input from '../components/common/Input';
 import Modal from '../components/common/Modal';
 import CertificateCard from '../components/certificates/CertificateCard';
+import CertificateQrPanel from '../components/verify/CertificateQrPanel';
 
 export const CertificatesPage: React.FC = () => {
   const [certificates, setCertificates] = useState<Certificate[]>([]);
@@ -687,6 +688,9 @@ export const CertificatesPage: React.FC = () => {
                 )}
               </dl>
             </div>
+
+            {/* Ma QR xac thuc (phan Chu ky so & xac thuc) */}
+            <CertificateQrPanel code={selectedCertificate.certificateCode || selectedCertificate.code || ''} />
           </div>
         </Modal>
       )}
