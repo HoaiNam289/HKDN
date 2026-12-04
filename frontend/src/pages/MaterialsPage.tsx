@@ -23,6 +23,7 @@ import Input from '../components/common/Input';
 import Modal from '../components/common/Modal';
 import StatusBadge from '../components/common/StatusBadge';
 import PageHeader from '../components/common/PageHeader';
+import CategoryManagementTab from '../components/materials/CategoryManagementTab';
 
 const SUBJECT_OPTIONS = [
   'Tất cả',
@@ -100,6 +101,7 @@ export const MaterialsPage: React.FC = () => {
   const [materials, setMaterials] = useState<Material[]>([]);
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState('');
+  const [activeTab, setActiveTab] = useState<'materials' | 'categories'>('materials');
 
   // Filter states
   const [searchQuery, setSearchQuery] = useState('');
@@ -261,16 +263,49 @@ export const MaterialsPage: React.FC = () => {
           title="Quản lý Học liệu số"
           description="Upload, quản lý và xác thực tài liệu học tập"
           action={
-            <Button
-              variant="primary"
-              size="md"
-              icon={<Upload className="w-4 h-4" />}
-              onClick={() => setIsUploadModalOpen(true)}
-            >
-              Upload tài liệu
-            </Button>
+            activeTab === 'materials' ? (
+              <Button
+                variant="primary"
+                size="md"
+                icon={<Upload className="w-4 h-4" />}
+                onClick={() => setIsUploadModalOpen(true)}
+              >
+                Upload tài liệu
+              </Button>
+            ) : undefined
           }
         />
+
+        {/* Tab Switcher */}
+        <div className="flex border-b border-slate-200 gap-6">
+          <button
+            type="button"
+            onClick={() => setActiveTab('materials')}
+            className={`pb-3 text-sm font-semibold border-b-2 transition-colors ${
+              activeTab === 'materials'
+                ? 'border-blue-600 text-blue-600'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            Duyệt & Danh sách học liệu
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('categories')}
+            className={`pb-3 text-sm font-semibold border-b-2 transition-colors ${
+              activeTab === 'categories'
+                ? 'border-blue-600 text-blue-600'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            Danh mục môn học & loại học liệu
+          </button>
+        </div>
+
+        {activeTab === 'categories' ? (
+          <CategoryManagementTab />
+        ) : (
+          <>
 
         {/* Filters and Search Bar Row */}
         <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
@@ -447,6 +482,8 @@ export const MaterialsPage: React.FC = () => {
             </table>
           </div>
         </div>
+          </>
+        )}
       </div>
 
       {/* 1. UPLOAD MODAL */}

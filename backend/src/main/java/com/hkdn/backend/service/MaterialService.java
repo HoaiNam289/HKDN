@@ -1,18 +1,289 @@
 package com.hkdn.backend.service;
 
-import com.hkdn.backend.dto.*;import com.hkdn.backend.entity.*;import com.hkdn.backend.exception.*;import com.hkdn.backend.repository.*;import org.springframework.beans.factory.annotation.Value;import org.springframework.data.domain.*;import org.springframework.stereotype.Service;import org.springframework.transaction.annotation.Transactional;import org.springframework.util.StringUtils;import org.springframework.web.multipart.MultipartFile;import java.io.*;import java.nio.file.*;import java.util.*;
+import com.hkdn.backend.dto.*;
+import com.hkdn.backend.entity.*;
+import com.hkdn.backend.exception.*;
+import com.hkdn.backend.repository.*;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+import org.springframework.web.multipart.MultipartFile;
 
-@Service public class MaterialService {
- private final MaterialRepository materials;private final MaterialVersionRepository versions;private final UserRepository users;private final HashService hashes;private final Path storageRoot;private final long maxBytes;
- public MaterialService(MaterialRepository materials,MaterialVersionRepository versions,UserRepository users,HashService hashes,@Value("${storage.root:./storage}") String root,@Value("${storage.max-file-size:10485760}") long maxBytes){this.materials=materials;this.versions=versions;this.users=users;this.hashes=hashes;this.storageRoot=Paths.get(root).toAbsolutePath().normalize();this.maxBytes=maxBytes;}
- @Transactional public Material create(MaterialCreateRequest r,UUID owner){Material m=new Material();m.setTitle(r.title().trim());m.setDescription(r.description());m.setSubject(r.subject());m.setOwner(users.findWithRolesById(owner).orElseThrow(()->new ResourceNotFoundException("Owner not found")));return materials.save(m);}
- @Transactional(readOnly=true) public Page<Material> list(String q,Pageable p){String query=q==null?"":q.trim();return materials.findByTitleContainingIgnoreCaseOrSubjectContainingIgnoreCase(query,query,p);}
- @Transactional(readOnly=true) public Material get(UUID id){return find(id);}
- @Transactional public Material update(UUID id,MaterialUpdateRequest r){Material m=find(id);m.setTitle(r.title().trim());m.setDescription(r.description());m.setSubject(r.subject());return m;}
- @Transactional public MaterialVersion upload(UUID id,MultipartFile file,UUID actor){if(file==null||file.isEmpty())throw new BusinessException("A PDF file is required");if(file.getSize()>maxBytes)throw new BusinessException("File exceeds configured size limit");String contentType=Optional.ofNullable(file.getContentType()).orElse("");String originalName=Optional.ofNullable(file.getOriginalFilename()).orElse("document.pdf");if(!"application/pdf".equalsIgnoreCase(contentType)&&!originalName.toLowerCase(Locale.ROOT).endsWith(".pdf"))throw new BusinessException("Only PDF files are accepted");Material m=find(id);int number=m.getCurrentVersion();String safeName=StringUtils.cleanPath(originalName);if(safeName.contains(".."))throw new BusinessException("Invalid file name");String key=id+"/v"+number+"-"+UUID.randomUUID()+".pdf";Path destination=storageRoot.resolve(key).normalize();if(!destination.startsWith(storageRoot))throw new BusinessException("Invalid storage path");try{Files.createDirectories(destination.getParent());byte[] bytes=file.getBytes();Files.write(destination,bytes,StandardOpenOption.CREATE_NEW);MaterialVersion v=new MaterialVersion();v.setMaterial(m);v.setVersionNumber(number);v.setOriginalFilename(safeName);v.setStorageKey(key);v.setContentType("application/pdf");v.setFileSize(bytes.length);v.setContentHash(hashes.sha256(bytes));v.setUploadedBy(users.findWithRolesById(actor).orElseThrow());MaterialVersion saved=versions.save(v);m.setCurrentVersion(number+1);materials.save(m);return saved;}catch(IOException e){throw new BusinessException("Unable to store uploaded file");}}
- @Transactional(readOnly=true) public List<MaterialVersion> versions(UUID id){find(id);return versions.findByMaterialIdOrderByVersionNumberDesc(id);}
- @Transactional(readOnly=true) public ResourceFile download(UUID versionId){MaterialVersion v=versions.findById(versionId).orElseThrow(()->new ResourceNotFoundException("Material version not found"));Path file=storageRoot.resolve(v.getStorageKey()).normalize();if(!file.startsWith(storageRoot)||!Files.exists(file))throw new ResourceNotFoundException("Stored file not found");try{return new ResourceFile(v,Files.readAllBytes(file));}catch(IOException e){throw new BusinessException("Unable to read stored file");}}
- @Transactional public void archive(UUID id){Material m=find(id);m.setStatus(MaterialStatus.ARCHIVED);m.setArchivedAt(java.time.Instant.now());}
- private Material find(UUID id){return materials.findById(id).orElseThrow(()->new ResourceNotFoundException("Material not found"));}
- public record ResourceFile(MaterialVersion version,byte[] bytes){}
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.time.Instant;
+import java.util.*;
+
+@Service
+public class MaterialService {
+
+    private final MaterialRepository materials;
+    private final MaterialVersionRepository versions;
+    private final UserRepository users;
+    private final SubjectRepository subjects;
+    private final MaterialTypeRepository materialTypes;
+    private final HashService hashes;
+    private final Path storageRoot;
+    private final long maxBytes;
+
+    public MaterialService(
+            MaterialRepository materials,
+            MaterialVersionRepository versions,
+            UserRepository users,
+            SubjectRepository subjects,
+            MaterialTypeRepository materialTypes,
+            HashService hashes,
+            @Value("${storage.root:./storage}") String root,
+            @Value("${storage.max-file-size:10485760}") long maxBytes
+    ) {
+        this.materials = materials;
+        this.versions = versions;
+        this.users = users;
+        this.subjects = subjects;
+        this.materialTypes = materialTypes;
+        this.hashes = hashes;
+        this.storageRoot = Paths.get(root).toAbsolutePath().normalize();
+        this.maxBytes = maxBytes;
+    }
+
+    @Transactional
+    public MaterialResponse create(MaterialCreateRequest request, UUID ownerId) {
+        User owner = users.findWithRolesById(ownerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản người đăng"));
+
+        Material m = new Material();
+        applyMetadata(
+                m,
+                request.title(),
+                request.author(),
+                request.description(),
+                request.subject(),
+                request.subjectId(),
+                request.materialTypeId()
+        );
+        m.setOwner(owner);
+        m.setStatus(MaterialStatus.ACTIVE);
+        m.setReviewStatus(MaterialReviewStatus.PENDING);
+
+        Material saved = materials.save(m);
+        return MaterialResponse.from(saved, null);
+    }
+
+    @Transactional
+    public MaterialResponse uploadNewMaterial(
+            String title,
+            String author,
+            String description,
+            String subject,
+            UUID subjectId,
+            UUID materialTypeId,
+            MultipartFile file,
+            UUID actorId
+    ) {
+        if (title == null || title.isBlank()) {
+            throw new BusinessException("Tiêu đề học liệu không được để trống");
+        }
+        User actor = users.findWithRolesById(actorId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản người đăng"));
+
+        Material m = new Material();
+        applyMetadata(m, title, author, description, subject, subjectId, materialTypeId);
+        m.setOwner(actor);
+        m.setStatus(MaterialStatus.ACTIVE);
+        m.setReviewStatus(MaterialReviewStatus.PENDING);
+
+        Material savedMaterial = materials.save(m);
+        MaterialVersion savedVersion = storeVersion(savedMaterial, file, actor);
+        return MaterialResponse.from(savedMaterial, MaterialVersionResponse.from(savedVersion));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<MaterialResponse> list(String q, Pageable pageable) {
+        String query = q == null ? "" : q.trim();
+        return materials
+                .findByTitleContainingIgnoreCaseOrSubjectContainingIgnoreCase(query, query, pageable)
+                .map(this::toResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public MaterialResponse get(UUID id) {
+        return toResponse(find(id));
+    }
+
+    @Transactional
+    public MaterialResponse update(UUID id, MaterialUpdateRequest request) {
+        Material m = find(id);
+        applyMetadata(
+                m,
+                request.title(),
+                request.author(),
+                request.description(),
+                request.subject(),
+                request.subjectId(),
+                request.materialTypeId()
+        );
+        return toResponse(materials.save(m));
+    }
+
+    @Transactional
+    public MaterialVersionResponse upload(UUID id, MultipartFile file, UUID actorId) {
+        Material m = find(id);
+        User actor = users.findWithRolesById(actorId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản người tải lên"));
+        MaterialVersion saved = storeVersion(m, file, actor);
+        return MaterialVersionResponse.from(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public List<MaterialVersionResponse> versions(UUID id) {
+        find(id);
+        return versions.findByMaterialIdOrderByVersionNumberDesc(id).stream()
+                .map(MaterialVersionResponse::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public ResourceFile download(UUID versionId) {
+        MaterialVersion v = versions.findById(versionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiên bản học liệu"));
+        Path file = storageRoot.resolve(v.getStorageKey()).normalize();
+        if (!file.startsWith(storageRoot) || !Files.exists(file)) {
+            throw new ResourceNotFoundException("Không tìm thấy tệp lưu trữ");
+        }
+        try {
+            return new ResourceFile(v, Files.readAllBytes(file));
+        } catch (IOException e) {
+            throw new BusinessException("Không thể đọc tệp lưu trữ");
+        }
+    }
+
+    @Transactional
+    public void archive(UUID id) {
+        Material m = find(id);
+        m.setStatus(MaterialStatus.ARCHIVED);
+        m.setArchivedAt(Instant.now());
+        materials.save(m);
+    }
+
+    private MaterialVersion storeVersion(Material m, MultipartFile file, User actor) {
+        if (file == null || file.isEmpty()) {
+            throw new BusinessException("Vui lòng chọn tệp PDF để tải lên");
+        }
+        if (file.getSize() > maxBytes) {
+            throw new BusinessException("Dung lượng tệp vượt quá giới hạn cho phép (" + (maxBytes / (1024 * 1024)) + " MB)");
+        }
+
+        String contentType = Optional.ofNullable(file.getContentType()).orElse("");
+        String originalName = Optional.ofNullable(file.getOriginalFilename()).orElse("document.pdf");
+        if (!"application/pdf".equalsIgnoreCase(contentType)
+                && !originalName.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
+            throw new BusinessException("Chỉ chấp nhận tệp định dạng PDF (.pdf)");
+        }
+
+        String safeName = StringUtils.cleanPath(originalName);
+        if (safeName.contains("..")) {
+            throw new BusinessException("Tên tệp không hợp lệ");
+        }
+
+        byte[] bytes;
+        try {
+            bytes = file.getBytes();
+        } catch (IOException e) {
+            throw new BusinessException("Không thể đọc dữ liệu tệp tải lên");
+        }
+
+        if (!isPdfHeader(bytes)) {
+            throw new BusinessException("Nội dung tệp không phải định dạng PDF hợp lệ");
+        }
+
+        int number = m.getCurrentVersion();
+        String key = m.getId() + "/v" + number + "-" + UUID.randomUUID() + ".pdf";
+        Path destination = storageRoot.resolve(key).normalize();
+        if (!destination.startsWith(storageRoot)) {
+            throw new BusinessException("Đường dẫn lưu trữ không hợp lệ");
+        }
+
+        try {
+            Files.createDirectories(destination.getParent());
+            Files.write(destination, bytes, StandardOpenOption.CREATE_NEW);
+        } catch (IOException e) {
+            throw new BusinessException("Không thể lưu tệp vào hệ thống lưu trữ");
+        }
+
+        MaterialVersion v = new MaterialVersion();
+        v.setMaterial(m);
+        v.setVersionNumber(number);
+        v.setOriginalFilename(safeName);
+        v.setStorageKey(key);
+        v.setContentType("application/pdf");
+        v.setFileSize(bytes.length);
+        v.setContentHash(hashes.sha256(bytes));
+        v.setUploadedBy(actor);
+
+        MaterialVersion saved = versions.save(v);
+        m.setCurrentVersion(number + 1);
+        materials.save(m);
+        return saved;
+    }
+
+    private void applyMetadata(
+            Material m,
+            String title,
+            String author,
+            String description,
+            String subjectText,
+            UUID subjectId,
+            UUID materialTypeId
+    ) {
+        m.setTitle(title.trim());
+        m.setAuthor(trimToNull(author));
+        m.setDescription(trimToNull(description));
+
+        if (subjectId != null) {
+            Subject subjectEntity = subjects.findById(subjectId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy môn học"));
+            m.setSubjectEntity(subjectEntity);
+            m.setSubject(trimToNull(subjectText) != null ? subjectText.trim() : subjectEntity.getName());
+        } else {
+            m.setSubjectEntity(null);
+            m.setSubject(trimToNull(subjectText));
+        }
+
+        if (materialTypeId != null) {
+            MaterialType type = materialTypes.findById(materialTypeId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy loại học liệu"));
+            m.setMaterialType(type);
+        } else {
+            m.setMaterialType(null);
+        }
+    }
+
+    private MaterialResponse toResponse(Material m) {
+        List<MaterialVersion> list = versions.findByMaterialIdOrderByVersionNumberDesc(m.getId());
+        MaterialVersionResponse latest = list.isEmpty() ? null : MaterialVersionResponse.from(list.get(0));
+        return MaterialResponse.from(m, latest);
+    }
+
+    private boolean isPdfHeader(byte[] bytes) {
+        if (bytes.length < 5) return false;
+        String header = new String(bytes, 0, 5, StandardCharsets.US_ASCII);
+        return "%PDF-".equals(header);
+    }
+
+    private Material find(UUID id) {
+        return materials.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy học liệu"));
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    public record ResourceFile(MaterialVersion version, byte[] bytes) {}
 }

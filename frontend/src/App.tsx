@@ -10,6 +10,7 @@ import LoginPage from './pages/LoginPage'
 import DashboardPage from './pages/DashboardPage'
 import CertificatesPage from './pages/CertificatesPage'
 import MaterialsPage from './pages/MaterialsPage'
+import MyMaterialsPage from './pages/MyMaterialsPage'
 import UsersPage from './pages/UsersPage'
 import VerifyPage from './pages/VerifyPage'
 import VerificationHistoryPage from './pages/VerificationHistoryPage'
@@ -50,6 +51,15 @@ function App() {
               <Route path="certificates" element={<MyCertificates />} />
               <Route path="materials" element={<MaterialLibrary />} />
               <Route path="profile" element={<UserProfile />} />
+            </Route>
+          </Route>
+        </Route>
+
+        {/* ========== Issuer Portal (Học liệu của tôi) ========== */}
+        <Route element={<RequireAuth />}>
+          <Route element={<RequireRole roles={['ISSUER', 'ADMIN']} />}>
+            <Route path="/my-materials" element={<UserLayout />}>
+              <Route index element={<MyMaterialsPage />} />
             </Route>
           </Route>
         </Route>
