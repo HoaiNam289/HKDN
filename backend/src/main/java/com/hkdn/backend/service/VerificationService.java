@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Optional;
+import java.time.Instant;
 
 @Service
 public class VerificationService {
@@ -48,6 +49,9 @@ public class VerificationService {
         }
         if (certificate.getStatus() != CertificateStatus.ISSUED) {
             return response(certificate, "PENDING", false, false, "Certificate is not issued yet", null);
+        }
+        if (certificate.getExpiresAt() != null && !certificate.getExpiresAt().isAfter(Instant.now())) {
+            return response(certificate, "EXPIRED", false, false, "Certificate has expired", null);
         }
         String hash = hashes.sha256(documents.pdf(certificate));
         boolean hashValid = hash.equalsIgnoreCase(certificate.getContentHash());

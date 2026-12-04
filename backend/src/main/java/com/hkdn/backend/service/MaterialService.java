@@ -17,6 +17,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.time.Instant;
 import java.util.*;
+import java.util.stream.Stream;
+import org.springframework.security.access.AccessDeniedException;
 
 @Service
 public class MaterialService {
@@ -29,6 +31,7 @@ public class MaterialService {
     private final HashService hashes;
     private final Path storageRoot;
     private final long maxBytes;
+    private final AuditService audit;
 
     public MaterialService(
             MaterialRepository materials,
@@ -38,7 +41,8 @@ public class MaterialService {
             MaterialTypeRepository materialTypes,
             HashService hashes,
             @Value("${storage.root:./storage}") String root,
-            @Value("${storage.max-file-size:10485760}") long maxBytes
+            @Value("${storage.max-file-size:10485760}") long maxBytes,
+            AuditService audit
     ) {
         this.materials = materials;
         this.versions = versions;
@@ -48,6 +52,7 @@ public class MaterialService {
         this.hashes = hashes;
         this.storageRoot = Paths.get(root).toAbsolutePath().normalize();
         this.maxBytes = maxBytes;
+        this.audit = audit;
     }
 
     @Transactional
@@ -70,6 +75,7 @@ public class MaterialService {
         m.setReviewStatus(MaterialReviewStatus.PENDING);
 
         Material saved = materials.save(m);
+        audit.record(ownerId, "MATERIAL_CREATED", "MATERIAL", saved.getId().toString(), "metadata");
         return MaterialResponse.from(saved, null);
     }
 
@@ -87,6 +93,7 @@ public class MaterialService {
         if (title == null || title.isBlank()) {
             throw new BusinessException("Tiêu đề học liệu không được để trống");
         }
+        validateUploadFile(file);
         User actor = users.findWithRolesById(actorId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản người đăng"));
 
@@ -98,25 +105,35 @@ public class MaterialService {
 
         Material savedMaterial = materials.save(m);
         MaterialVersion savedVersion = storeVersion(savedMaterial, file, actor);
+        audit.record(actorId, "MATERIAL_UPLOADED", "MATERIAL", savedMaterial.getId().toString(), savedVersion.getContentHash());
         return MaterialResponse.from(savedMaterial, MaterialVersionResponse.from(savedVersion));
     }
 
     @Transactional(readOnly = true)
-    public Page<MaterialResponse> list(String q, Pageable pageable) {
+    public Page<MaterialResponse> list(String q, MaterialReviewStatus reviewStatus, MaterialStatus status,
+                                       UUID actorId, Set<String> roles, Pageable pageable) {
         String query = q == null ? "" : q.trim();
-        return materials
-                .findByTitleContainingIgnoreCaseOrSubjectContainingIgnoreCase(query, query, pageable)
+        UUID ownerId = roles.contains("ADMIN") || roles.contains("STUDENT") ? null : actorId;
+        MaterialReviewStatus effectiveReview = roles.contains("STUDENT") ? MaterialReviewStatus.APPROVED : reviewStatus;
+        MaterialStatus effectiveStatus = roles.contains("STUDENT") ? MaterialStatus.ACTIVE : status;
+        return materials.search(query, ownerId, effectiveReview, effectiveStatus, pageable)
                 .map(this::toResponse);
     }
 
     @Transactional(readOnly = true)
-    public MaterialResponse get(UUID id) {
-        return toResponse(find(id));
+    public MaterialResponse get(UUID id, UUID actorId, Set<String> roles) {
+        Material material = find(id);
+        assertCanView(material, actorId, roles);
+        return toResponse(material);
     }
 
     @Transactional
-    public MaterialResponse update(UUID id, MaterialUpdateRequest request) {
+    public MaterialResponse update(UUID id, MaterialUpdateRequest request, UUID actorId, Set<String> roles) {
         Material m = find(id);
+        assertOwnerOrAdmin(m, actorId, roles);
+        if (m.getStatus() == MaterialStatus.ARCHIVED) {
+            throw new BusinessException("Archived materials cannot be edited");
+        }
         applyMetadata(
                 m,
                 request.title(),
@@ -126,30 +143,60 @@ public class MaterialService {
                 request.subjectId(),
                 request.materialTypeId()
         );
-        return toResponse(materials.save(m));
+        if (m.getReviewStatus() == MaterialReviewStatus.REJECTED) {
+            m.setReviewStatus(MaterialReviewStatus.PENDING);
+            m.setRejectReason(null);
+            m.setReviewedBy(null);
+            m.setReviewedAt(null);
+        }
+        Material saved = materials.save(m);
+        audit.record(actorId, "MATERIAL_UPDATED", "MATERIAL", id.toString(), saved.getReviewStatus().name());
+        return toResponse(saved);
     }
 
     @Transactional
-    public MaterialVersionResponse upload(UUID id, MultipartFile file, UUID actorId) {
+    public MaterialVersionResponse upload(UUID id, MultipartFile file, UUID actorId, Set<String> roles) {
         Material m = find(id);
+        assertOwnerOrAdmin(m, actorId, roles);
+        if (m.getStatus() == MaterialStatus.ARCHIVED) {
+            throw new BusinessException("Archived materials cannot receive new versions");
+        }
         User actor = users.findWithRolesById(actorId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản người tải lên"));
         MaterialVersion saved = storeVersion(m, file, actor);
+        m.setReviewStatus(MaterialReviewStatus.PENDING);
+        m.setRejectReason(null);
+        m.setReviewedBy(null);
+        m.setReviewedAt(null);
+        materials.save(m);
+        audit.record(actorId, "MATERIAL_VERSION_UPLOADED", "MATERIAL", id.toString(), saved.getContentHash());
         return MaterialVersionResponse.from(saved);
     }
 
     @Transactional(readOnly = true)
-    public List<MaterialVersionResponse> versions(UUID id) {
-        find(id);
-        return versions.findByMaterialIdOrderByVersionNumberDesc(id).stream()
+    public List<MaterialVersionResponse> versions(UUID id, UUID actorId, Set<String> roles) {
+        Material material = find(id);
+        assertCanView(material, actorId, roles);
+        Stream<MaterialVersion> stream = versions.findByMaterialIdOrderByVersionNumberDesc(id).stream();
+        if (roles.contains("STUDENT")) stream = stream.limit(1);
+        return stream
                 .map(MaterialVersionResponse::from)
                 .toList();
     }
 
     @Transactional(readOnly = true)
-    public ResourceFile download(UUID versionId) {
+    public ResourceFile download(UUID versionId, UUID actorId, Set<String> roles) {
         MaterialVersion v = versions.findById(versionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiên bản học liệu"));
+        assertCanView(v.getMaterial(), actorId, roles);
+        if (roles.contains("STUDENT")) {
+            MaterialVersion latest = versions.findByMaterialIdOrderByVersionNumberDesc(v.getMaterial().getId())
+                    .stream().findFirst()
+                    .orElseThrow(() -> new ResourceNotFoundException("Khong tim thay phien ban hoc lieu"));
+            if (!latest.getId().equals(v.getId())) {
+                throw new AccessDeniedException("Sinh vien chi duoc tai phien ban da duyet moi nhat");
+            }
+        }
         Path file = storageRoot.resolve(v.getStorageKey()).normalize();
         if (!file.startsWith(storageRoot) || !Files.exists(file)) {
             throw new ResourceNotFoundException("Không tìm thấy tệp lưu trữ");
@@ -162,11 +209,14 @@ public class MaterialService {
     }
 
     @Transactional
-    public void archive(UUID id) {
+    public void archive(UUID id, UUID actorId, Set<String> roles) {
         Material m = find(id);
+        assertOwnerOrAdmin(m, actorId, roles);
+        if (m.getStatus() == MaterialStatus.ARCHIVED) return;
         m.setStatus(MaterialStatus.ARCHIVED);
         m.setArchivedAt(Instant.now());
         materials.save(m);
+        audit.record(actorId, "MATERIAL_ARCHIVED", "MATERIAL", id.toString(), "ARCHIVED");
     }
 
     private MaterialVersion storeVersion(Material m, MultipartFile file, User actor) {
@@ -180,7 +230,7 @@ public class MaterialService {
         String contentType = Optional.ofNullable(file.getContentType()).orElse("");
         String originalName = Optional.ofNullable(file.getOriginalFilename()).orElse("document.pdf");
         if (!"application/pdf".equalsIgnoreCase(contentType)
-                && !originalName.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
+                || !originalName.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
             throw new BusinessException("Chỉ chấp nhận tệp định dạng PDF (.pdf)");
         }
 
@@ -200,7 +250,8 @@ public class MaterialService {
             throw new BusinessException("Nội dung tệp không phải định dạng PDF hợp lệ");
         }
 
-        int number = m.getCurrentVersion();
+        int number = versions.findByMaterialIdOrderByVersionNumberDesc(m.getId()).stream()
+                .findFirst().map(version -> version.getVersionNumber() + 1).orElse(1);
         String key = m.getId() + "/v" + number + "-" + UUID.randomUUID() + ".pdf";
         Path destination = storageRoot.resolve(key).normalize();
         if (!destination.startsWith(storageRoot)) {
@@ -224,10 +275,38 @@ public class MaterialService {
         v.setContentHash(hashes.sha256(bytes));
         v.setUploadedBy(actor);
 
-        MaterialVersion saved = versions.save(v);
-        m.setCurrentVersion(number + 1);
+        MaterialVersion saved;
+        try {
+            saved = versions.save(v);
+        } catch (RuntimeException exception) {
+            try { Files.deleteIfExists(destination); } catch (IOException ignored) { }
+            throw exception;
+        }
+        m.setCurrentVersion(number);
         materials.save(m);
         return saved;
+    }
+
+    private void validateUploadFile(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new BusinessException("Vui long chon tep PDF de tai len");
+        }
+        if (file.getSize() > maxBytes) {
+            throw new BusinessException("Dung luong tep vuot qua gioi han cho phep");
+        }
+        String contentType = Optional.ofNullable(file.getContentType()).orElse("");
+        String originalName = Optional.ofNullable(file.getOriginalFilename()).orElse("");
+        if (!"application/pdf".equalsIgnoreCase(contentType)
+                || !originalName.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
+            throw new BusinessException("Chi chap nhan tep dinh dang PDF (.pdf)");
+        }
+        try {
+            if (!isPdfHeader(file.getBytes())) {
+                throw new BusinessException("Noi dung tep khong phai dinh dang PDF hop le");
+            }
+        } catch (IOException e) {
+            throw new BusinessException("Khong the doc du lieu tep tai len");
+        }
     }
 
     private void applyMetadata(
@@ -272,6 +351,81 @@ public class MaterialService {
         if (bytes.length < 5) return false;
         String header = new String(bytes, 0, 5, StandardCharsets.US_ASCII);
         return "%PDF-".equals(header);
+    }
+
+    @Transactional
+    public MaterialResponse approve(UUID id, UUID reviewerId) {
+        Material material = find(id);
+        validateReviewable(material);
+        User reviewer = users.findWithRolesById(reviewerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Khong tim thay nguoi duyet"));
+        material.setReviewStatus(MaterialReviewStatus.APPROVED);
+        material.setReviewedBy(reviewer);
+        material.setReviewedAt(Instant.now());
+        material.setRejectReason(null);
+        Material saved = materials.save(material);
+        audit.record(reviewerId, "MATERIAL_APPROVED", "MATERIAL", id.toString(), "APPROVED");
+        return toResponse(saved);
+    }
+
+    @Transactional
+    public MaterialResponse reject(UUID id, String reason, UUID reviewerId) {
+        Material material = find(id);
+        validateReviewable(material);
+        User reviewer = users.findWithRolesById(reviewerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Khong tim thay nguoi duyet"));
+        String normalizedReason = reason == null ? "" : reason.trim();
+        if (normalizedReason.isBlank()) throw new BusinessException("Ly do tu choi khong duoc de trong");
+        material.setReviewStatus(MaterialReviewStatus.REJECTED);
+        material.setReviewedBy(reviewer);
+        material.setReviewedAt(Instant.now());
+        material.setRejectReason(normalizedReason);
+        Material saved = materials.save(material);
+        audit.record(reviewerId, "MATERIAL_REJECTED", "MATERIAL", id.toString(), normalizedReason);
+        return toResponse(saved);
+    }
+
+    @Transactional
+    public MaterialResponse resubmit(UUID id, UUID ownerId, Set<String> roles) {
+        Material material = find(id);
+        assertOwnerOrAdmin(material, ownerId, roles);
+        if (material.getReviewStatus() != MaterialReviewStatus.REJECTED) {
+            throw new BusinessException("Only rejected materials can be resubmitted");
+        }
+        material.setReviewStatus(MaterialReviewStatus.PENDING);
+        material.setReviewedBy(null);
+        material.setReviewedAt(null);
+        material.setRejectReason(null);
+        Material saved = materials.save(material);
+        audit.record(ownerId, "MATERIAL_RESUBMITTED", "MATERIAL", id.toString(), "PENDING");
+        return toResponse(saved);
+    }
+
+    private void validateReviewable(Material material) {
+        if (material.getStatus() == MaterialStatus.ARCHIVED) {
+            throw new BusinessException("Archived materials cannot be reviewed");
+        }
+        if (material.getReviewStatus() != MaterialReviewStatus.PENDING) {
+            throw new BusinessException("Only pending materials can be approved or rejected");
+        }
+    }
+
+    private void assertCanView(Material material, UUID actorId, Set<String> roles) {
+        if (roles.contains("ADMIN")) return;
+        if (roles.contains("STUDENT")) {
+            if (material.getStatus() != MaterialStatus.ACTIVE || material.getReviewStatus() != MaterialReviewStatus.APPROVED) {
+                throw new AccessDeniedException("Material is not available to students");
+            }
+            return;
+        }
+        assertOwnerOrAdmin(material, actorId, roles);
+    }
+
+    private void assertOwnerOrAdmin(Material material, UUID actorId, Set<String> roles) {
+        if (roles.contains("ADMIN")) return;
+        if (!roles.contains("ISSUER") || material.getOwner() == null || !actorId.equals(material.getOwner().getId())) {
+            throw new AccessDeniedException("You cannot manage this material");
+        }
     }
 
     private Material find(UUID id) {

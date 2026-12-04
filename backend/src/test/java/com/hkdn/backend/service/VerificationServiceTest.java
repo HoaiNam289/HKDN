@@ -122,4 +122,16 @@ class VerificationServiceTest {
         assertEquals("REVOKED", result.status());
         assertNull(result.blockchainStatus());
     }
+
+    @Test
+    void expiredIssuedCertificateIsNotValid() {
+        when(gateway.available()).thenReturn(false);
+        certificate.setExpiresAt(Instant.now().minusSeconds(1));
+
+        VerificationResponse result = service.certificate(CODE);
+
+        assertEquals("EXPIRED", result.status());
+        assertEquals(false, result.signatureValid());
+        assertEquals(false, result.hashValid());
+    }
 }

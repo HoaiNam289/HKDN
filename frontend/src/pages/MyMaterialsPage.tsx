@@ -18,6 +18,7 @@ import {
   materialService,
   type MaterialResponse,
 } from '../services/materialService';
+import { listMaterials, resubmitMaterial, type ApiMaterial } from '../services/materials';
 import { useAuth } from '../auth/AuthContext';
 import Button from '../components/common/Button';
 import Input from '../components/common/Input';
@@ -73,6 +74,10 @@ export const MyMaterialsPage: React.FC = () => {
   const [error, setError] = useState('');
   const [uploadedMaterial, setUploadedMaterial] =
     useState<MaterialResponse | null>(null);
+  const [myMaterials, setMyMaterials] = useState<ApiMaterial[]>([]);
+  const [loadingList, setLoadingList] = useState(false);
+  const [listError, setListError] = useState('');
+  const [actionId, setActionId] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -98,6 +103,28 @@ export const MyMaterialsPage: React.FC = () => {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (activeTab !== 'list') return;
+    let active = true;
+    // The list tab owns this loading state while synchronizing with the API.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setLoadingList(true);
+    void listMaterials({ page: 0, size: 100 })
+      .then((page) => {
+        if (active) {
+          setMyMaterials(page.content);
+          setListError('');
+        }
+      })
+      .catch(() => {
+        if (active) setListError('Không thể tải danh sách học liệu của bạn.');
+      })
+      .finally(() => {
+        if (active) setLoadingList(false);
+      });
+    return () => { active = false; };
+  }, [activeTab]);
 
   const validateAndSelectFile = (selected: File | null) => {
     if (!selected) return;
@@ -141,6 +168,7 @@ export const MyMaterialsPage: React.FC = () => {
         file,
       });
       setUploadedMaterial(result);
+      setMyMaterials((current) => [result, ...current.filter((item) => item.id !== result.id)]);
       setTitle('');
       setDescription('');
       setFile(null);
@@ -154,6 +182,20 @@ export const MyMaterialsPage: React.FC = () => {
       );
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleResubmit = async (material: ApiMaterial) => {
+    if (!window.confirm(`Gửi lại học liệu "${material.title}" để duyệt?`)) return;
+    setActionId(material.id);
+    try {
+      const updated = await resubmitMaterial(material.id);
+      setMyMaterials((current) => current.map((item) => item.id === updated.id ? updated : item));
+      setListError('');
+    } catch {
+      setListError('Không thể gửi lại học liệu.');
+    } finally {
+      setActionId(null);
     }
   };
 
@@ -443,9 +485,57 @@ export const MyMaterialsPage: React.FC = () => {
             </form>
           </div>
         ) : (
-          <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-slate-500 text-sm">
-            Danh sách học liệu của tôi (hiển thị trạng thái chờ duyệt / đã
-            duyệt / bị từ chối) sẽ được hoàn thiện ở Buổi 10.
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+              <div>
+                <h2 className="font-semibold text-slate-900">Học liệu đã đăng</h2>
+                <p className="text-xs text-slate-500 mt-1">Danh sách được tải trực tiếp từ máy chủ theo quyền sở hữu của bạn.</p>
+              </div>
+              <span className="text-xs text-slate-500">{myMaterials.length} tài liệu</span>
+            </div>
+            {listError && <div className="m-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{listError}</div>}
+            {loadingList ? (
+              <div className="p-10 text-center text-sm text-slate-500">Đang tải danh sách học liệu...</div>
+            ) : myMaterials.length === 0 ? (
+              <div className="p-10 text-center text-sm text-slate-500">Bạn chưa đăng học liệu nào.</div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-slate-50 text-xs text-slate-600">
+                    <tr>
+                      <th className="px-5 py-3">Tên học liệu</th>
+                      <th className="px-5 py-3">Phiên bản</th>
+                      <th className="px-5 py-3">Kích thước</th>
+                      <th className="px-5 py-3">Trạng thái</th>
+                      <th className="px-5 py-3">Lý do từ chối</th>
+                      <th className="px-5 py-3 text-right">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {myMaterials.map((material) => {
+                      const reviewBadge: 'success' | 'danger' | 'warning' = material.reviewStatus === 'APPROVED' ? 'success' : material.reviewStatus === 'REJECTED' ? 'danger' : 'warning';
+                      return (
+                        <tr key={material.id} className="hover:bg-slate-50/70">
+                          <td className="px-5 py-4">
+                            <p className="font-medium text-slate-900">{material.title}</p>
+                            <p className="text-xs text-slate-500 mt-1">{material.subjectName ?? material.subject ?? 'Chưa phân loại'} · {new Date(material.createdAt).toLocaleDateString('vi-VN')}</p>
+                          </td>
+                          <td className="px-5 py-4 font-mono text-xs text-slate-700">{material.latestVersion ? `v${material.latestVersion.versionNumber}` : '—'}</td>
+                          <td className="px-5 py-4 text-slate-600">{formatFileSize(material.latestVersion?.fileSize ?? 0)}</td>
+                          <td className="px-5 py-4"><StatusBadge status={reviewBadge} dot>{material.reviewStatus}</StatusBadge>{material.status === 'ARCHIVED' && <div className="text-xs text-slate-500 mt-1">ARCHIVED</div>}</td>
+                          <td className="px-5 py-4 max-w-xs text-xs text-red-700">{material.rejectReason ?? '—'}</td>
+                          <td className="px-5 py-4 text-right">
+                            {material.reviewStatus === 'REJECTED' && (
+                              <Button size="sm" variant="secondary" isLoading={actionId === material.id} onClick={() => void handleResubmit(material)}>Gửi lại duyệt</Button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         )}
       </div>

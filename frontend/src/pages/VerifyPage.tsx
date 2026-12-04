@@ -193,6 +193,7 @@ export const VerifyPage: React.FC = () => {
 
   const view = result ? STATUS_VIEW[result.status] ?? STATUS_VIEW.INVALID : null;
   const hasCertificate = Boolean(result?.code);
+  const verificationPending = result?.status === 'PENDING';
   const shareLink = result?.code
     ? `${window.location.origin}/verify?code=${encodeURIComponent(result.code)}`
     : '';
@@ -603,16 +604,16 @@ export const VerifyPage: React.FC = () => {
                         </div>
                         <h4 className="text-base font-bold text-slate-900">Trạng thái Chữ ký số</h4>
                       </div>
-                      <StatusBadge status={result.signatureValid ? 'success' : 'danger'} dot>
-                        {result.signatureValid ? 'Chữ ký hợp lệ' : 'Chữ ký không hợp lệ'}
+                      <StatusBadge status={verificationPending ? 'default' : result.signatureValid ? 'success' : 'danger'} dot>
+                        {verificationPending ? 'Chưa kiểm tra' : result.signatureValid ? 'Chữ ký hợp lệ' : 'Chữ ký không hợp lệ'}
                       </StatusBadge>
                     </div>
 
                     <div className="space-y-2.5 text-xs sm:text-sm">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between py-1.5 border-b border-slate-50 gap-1">
                         <span className="text-slate-500">Mã băm tài liệu (SHA-256):</span>
-                        <StatusBadge status={result.hashValid ? 'success' : 'danger'}>
-                          {result.hashValid ? 'Khớp với bản gốc' : 'Không khớp'}
+                        <StatusBadge status={verificationPending ? 'default' : result.hashValid ? 'success' : 'danger'}>
+                          {verificationPending ? 'Chưa kiểm tra' : result.hashValid ? 'Khớp với bản gốc' : 'Không khớp'}
                         </StatusBadge>
                       </div>
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between py-1.5 border-b border-slate-50 gap-1">
@@ -620,8 +621,8 @@ export const VerifyPage: React.FC = () => {
                         <span className="font-semibold text-slate-800">RSA-2048 / SHA-256</span>
                       </div>
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between py-1.5 gap-1">
-                        <span className="text-slate-500 inline-flex items-center gap-1">
-                          <Clock className="w-3.5 h-3.5" /> Thời điểm phát hành:
+                          <span className="text-slate-500 inline-flex items-center gap-1">
+                          <Clock className="w-3.5 h-3.5" /> {verificationPending ? 'Thời điểm tạo:' : 'Thời điểm phát hành:'}
                         </span>
                         <span className="font-medium text-slate-800 font-mono text-xs">
                           {formatDateTime(result.issuedAt)}
@@ -653,7 +654,7 @@ export const VerifyPage: React.FC = () => {
                         </StatusBadge>
                       ) : (
                         <StatusBadge status="default" dot>
-                          Chưa có dữ liệu
+                          {verificationPending ? 'Chưa đến bước đối chiếu' : 'Chưa có dữ liệu'}
                         </StatusBadge>
                       )}
                     </div>

@@ -2,6 +2,8 @@ package com.hkdn.backend.dto;
 
 import com.hkdn.backend.entity.Certificate;
 import com.hkdn.backend.entity.CertificateStatus;
+import com.hkdn.backend.entity.BlockchainStatus;
+import com.hkdn.backend.entity.BlockchainTransaction;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -23,10 +25,16 @@ public record CertificateResponse(
         Instant expiresAt,
         Instant revokedAt,
         String revocationReason,
+        BlockchainStatus blockchainStatus,
+        String blockchainError,
         Instant createdAt,
         Instant updatedAt
 ) {
     public static CertificateResponse from(Certificate c) {
+        return from(c, null);
+    }
+
+    public static CertificateResponse from(Certificate c, BlockchainTransaction transaction) {
         return new CertificateResponse(
                 c.getId(),
                 c.getCode(),
@@ -44,6 +52,8 @@ public record CertificateResponse(
                 c.getExpiresAt(),
                 c.getRevokedAt(),
                 c.getRevocationReason(),
+                transaction != null ? transaction.getStatus() : null,
+                transaction != null ? transaction.getErrorMessage() : null,
                 c.getCreatedAt(),
                 c.getUpdatedAt()
         );

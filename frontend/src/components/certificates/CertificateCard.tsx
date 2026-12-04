@@ -36,7 +36,7 @@ const statusConfig: Record<
     icon: XCircle,
   },
   pending: {
-    label: 'Chờ duyệt',
+    label: 'Chờ ghi Blockchain',
     bg: 'bg-amber-50',
     text: 'text-amber-700',
     border: 'border-amber-200',
@@ -136,7 +136,7 @@ const CertificateCard: React.FC<CertificateCardProps> = ({ certificate }) => {
             <div className="flex items-center justify-between mb-4">
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-blue-100/70 text-blue-700 border border-blue-200">
                 <Sparkles className="w-3 h-3 text-blue-600" />
-                Dữ liệu minh họa
+                Dữ liệu từ máy chủ
               </span>
 
               {/* Status Badge */}

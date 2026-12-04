@@ -14,5 +14,8 @@ public interface CertificateRepository extends JpaRepository<Certificate, UUID> 
     Optional<Certificate> findByContentHashIgnoreCase(String contentHash);
     Page<Certificate> findByTitleContainingIgnoreCaseOrCodeContainingIgnoreCase(String title, String code, Pageable pageable);
     Page<Certificate> findByStatus(CertificateStatus status, Pageable pageable);
+    Page<Certificate> findByIssuedByIdAndStatus(UUID issuedById, CertificateStatus status, Pageable pageable);
+    Page<Certificate> findByIssuedByIdAndTitleContainingIgnoreCaseOrIssuedByIdAndCodeContainingIgnoreCase(
+            UUID firstIssuerId, String title, UUID secondIssuerId, String code, Pageable pageable);
     Page<Certificate> findByRecipientEmailIgnoreCase(String recipientEmail, Pageable pageable);
 }

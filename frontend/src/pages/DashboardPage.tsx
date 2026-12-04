@@ -1,560 +1,105 @@
-import React, { useState } from 'react';
+import { useEffect, useState, type FC } from 'react';
+import { ArrowRight, BookOpen, Eye, FileText, ShieldCheck, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import {
-  FileText,
-  BookOpen,
-  Users,
-  ShieldCheck,
-  Eye,
-  ArrowRight,
-  Sparkles,
-  Award,
-  ExternalLink,
-  Copy,
-  Check,
-} from 'lucide-react';
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-} from 'recharts';
-
 import type { Certificate } from '../types/types';
-import { mockStats, mockMonthlyData, mockCategoryData } from '../data/mockDashboard';
-import { mockCertificates } from '../data/mockCertificates';
+import api from '../services/api';
+import { listCertificates, toUiCertificate, type ApiCertificate } from '../services/certificates';
+import { listMaterials } from '../services/materials';
+import { getVerificationHistory } from '../services/verification';
 import PageHeader from '../components/common/PageHeader';
 import StatusBadge from '../components/common/StatusBadge';
-import Button from '../components/common/Button';
 import Modal from '../components/common/Modal';
 import StatCard from '../components/dashboard/StatCard';
 import CertificateCard from '../components/certificates/CertificateCard';
 
-interface TooltipPayloadItem {
-  name: string;
-  value: number;
-  color: string;
-}
+type UserPage = { totalElements: number };
 
-interface CustomTooltipProps {
-  active?: boolean;
-  payload?: TooltipPayloadItem[];
-  label?: string;
-}
-
-const CustomChartTooltip: React.FC<CustomTooltipProps> = ({ active, payload, label }) => {
-  if (active && payload && payload.length) {
-    return (
-      <div className="bg-white/95 backdrop-blur-xs p-3 rounded-lg shadow-lg border border-slate-200 text-xs">
-        <p className="font-semibold text-slate-800 mb-1.5 border-b border-slate-100 pb-1">
-          {label}
-        </p>
-        <div className="space-y-1">
-          {payload.map((entry, idx) => (
-            <div key={`tooltip-item-${idx}`} className="flex items-center justify-between gap-4">
-              <span className="flex items-center gap-1.5 text-slate-600">
-                <span
-                  className="w-2.5 h-2.5 rounded-xs shrink-0"
-                  style={{ backgroundColor: entry.color }}
-                />
-                <span>{entry.name}:</span>
-              </span>
-              <span className="font-semibold text-slate-900">
-                {entry.value.toLocaleString('vi-VN')}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
-  return null;
+const formatDate = (dateString?: string) => {
+  if (!dateString) return '—';
+  const date = new Date(dateString);
+  return Number.isNaN(date.getTime())
+    ? dateString
+    : new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(date);
 };
 
-export const DashboardPage: React.FC = () => {
+const statusLabel = (status: string) => {
+  switch (status.toUpperCase()) {
+    case 'ISSUED': return <StatusBadge status="success" dot>Đã cấp</StatusBadge>;
+    case 'PENDING_BLOCKCHAIN': return <StatusBadge status="warning" dot>Chờ ghi Blockchain</StatusBadge>;
+    case 'REVOKED': return <StatusBadge status="danger" dot>Đã thu hồi</StatusBadge>;
+    case 'DRAFT': return <StatusBadge status="default" dot>Bản nháp</StatusBadge>;
+    default: return <StatusBadge status="default">{status}</StatusBadge>;
+  }
+};
+
+export const DashboardPage: FC = () => {
+  const [certificates, setCertificates] = useState<Certificate[]>([]);
+  const [stats, setStats] = useState({ certificates: 0, materials: 0, users: 0, verifications: 0, issued: 0 });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [selectedCertificate, setSelectedCertificate] = useState<Certificate | null>(null);
-  const [copiedTx, setCopiedTx] = useState(false);
 
-  // Take the first 5 certificates for the recent list
-  const recentCertificates = mockCertificates.slice(0, 5);
-
-  const formatDate = (dateString?: string) => {
-    if (!dateString) return '—';
-    try {
-      const d = new Date(dateString);
-      if (isNaN(d.getTime())) return dateString;
-      return new Intl.DateTimeFormat('vi-VN', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-      }).format(d);
-    } catch {
-      return dateString;
-    }
-  };
-
-  const handleCopyTx = (tx: string) => {
-    navigator.clipboard.writeText(tx);
-    setCopiedTx(true);
-    setTimeout(() => setCopiedTx(false), 2000);
-  };
-
-  const renderStatusBadge = (status: string) => {
-    switch (status.toLowerCase()) {
-      case 'verified':
-      case 'valid':
-        return (
-          <StatusBadge status="success" dot>
-            Đã xác thực
-          </StatusBadge>
-        );
-      case 'pending':
-        return (
-          <StatusBadge status="warning" dot>
-            Chờ xử lý
-          </StatusBadge>
-        );
-      case 'revoked':
-        return (
-          <StatusBadge status="danger" dot>
-            Đã thu hồi
-          </StatusBadge>
-        );
-      default:
-        return <StatusBadge status="default">{status}</StatusBadge>;
-    }
-  };
+  useEffect(() => {
+    let active = true;
+    void Promise.all([
+      listCertificates({ page: 0, size: 5 }),
+      listMaterials({ page: 0, size: 1 }),
+      api.get<UserPage>('/admin/users', { params: { page: 0, size: 1 } }),
+      getVerificationHistory(0, 1),
+    ]).then(([certificatePage, materialPage, usersResponse, verificationPage]) => {
+      if (!active) return;
+      const liveCertificates = certificatePage.content.map((item: ApiCertificate) => toUiCertificate(item));
+      setCertificates(liveCertificates);
+      setStats({
+        certificates: certificatePage.totalElements,
+        materials: materialPage.totalElements,
+        users: usersResponse.data.totalElements,
+        verifications: verificationPage.total,
+        issued: liveCertificates.filter((item) => item.workflowStatus === 'ISSUED').length,
+      });
+      setError('');
+    }).catch(() => {
+      if (active) setError('Không thể tải số liệu tổng quan từ máy chủ.');
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, []);
 
   return (
     <div className="space-y-6 pb-10">
-      {/* Page Header */}
       <PageHeader
         title="Tổng quan hệ thống"
-        description="Bảng điều khiển theo dõi số liệu cấp phát chứng chỉ, học liệu và hoạt động xác thực"
-        action={
-          <div className="flex items-center gap-3">
-            <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
-              <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-              Dữ liệu minh họa
-            </span>
-            <Link to="/dashboard/certificates">
-              <Button
-                variant="primary"
-                size="md"
-                icon={<ArrowRight className="w-4 h-4" />}
-              >
-                Quản lý chứng chỉ
-              </Button>
-            </Link>
-          </div>
-        }
+        description="Số liệu trực tiếp từ API quản lý chứng chỉ, học liệu và xác thực"
+        action={<Link to="/dashboard/certificates" className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"><span>Quản lý chứng chỉ</span><ArrowRight className="h-4 w-4" /></Link>}
       />
 
-      {/* Row 1: Stat Cards (4 columns) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <StatCard
-          title="Tổng chứng chỉ"
-          value={mockStats.totalCertificates.toLocaleString('vi-VN')}
-          icon={FileText}
-          trend={{ value: 12.5, isPositive: true }}
-          color="blue"
-        />
-        <StatCard
-          title="Tổng học liệu"
-          value={mockStats.totalMaterials.toLocaleString('vi-VN')}
-          icon={BookOpen}
-          trend={{ value: 8.3, isPositive: true }}
-          color="emerald"
-        />
-        <StatCard
-          title="Tổng người dùng"
-          value={mockStats.totalUsers.toLocaleString('vi-VN')}
-          icon={Users}
-          trend={{ value: 15.2, isPositive: true }}
-          color="violet"
-        />
-        <StatCard
-          title="Đã xác thực"
-          value={(mockStats.verifiedCertificates ?? 1089).toLocaleString('vi-VN')}
-          icon={ShieldCheck}
-          trend={{ value: 10.1, isPositive: true }}
-          color="amber"
-        />
+      {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
+
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
+        <StatCard title="Tổng chứng chỉ" value={loading ? '—' : stats.certificates.toLocaleString('vi-VN')} icon={FileText} color="blue" />
+        <StatCard title="Tổng học liệu" value={loading ? '—' : stats.materials.toLocaleString('vi-VN')} icon={BookOpen} color="emerald" />
+        <StatCard title="Tổng người dùng" value={loading ? '—' : stats.users.toLocaleString('vi-VN')} icon={Users} color="violet" />
+        <StatCard title="Lượt xác thực" value={loading ? '—' : stats.verifications.toLocaleString('vi-VN')} icon={ShieldCheck} color="amber" />
       </div>
 
-      {/* Row 2: Charts Section (2 columns) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
-        {/* Left Chart: Monthly Statistics */}
-        <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 flex flex-col justify-between">
-          <div className="flex items-start justify-between mb-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-semibold text-slate-900">
-                  Thống kê theo tháng (Minh họa)
-                </h2>
-              </div>
-              <p className="text-xs text-slate-500 mt-1">
-                Số lượng chứng chỉ và học liệu phát hành qua các tháng trong năm
-              </p>
-            </div>
-            <span className="text-[11px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
-              12 tháng
-            </span>
-          </div>
-
-          <div className="w-full h-[300px]">
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart
-                data={mockMonthlyData}
-                margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
-              >
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  vertical={false}
-                  stroke="#F1F5F9"
-                />
-                <XAxis
-                  dataKey="name"
-                  stroke="#94A3B8"
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={{ stroke: '#E2E8F0' }}
-                />
-                <YAxis
-                  stroke="#94A3B8"
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={{ stroke: '#E2E8F0' }}
-                />
-                <Tooltip content={<CustomChartTooltip />} />
-                <Legend
-                  verticalAlign="top"
-                  align="right"
-                  wrapperStyle={{ paddingBottom: 12, fontSize: 12 }}
-                  iconSize={10}
-                />
-                <Bar
-                  dataKey="certificates"
-                  name="Chứng chỉ"
-                  fill="#2563EB"
-                  radius={[4, 4, 0, 0]}
-                  barSize={12}
-                />
-                <Bar
-                  dataKey="materials"
-                  name="Học liệu"
-                  fill="#10B981"
-                  radius={[4, 4, 0, 0]}
-                  barSize={12}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
+        <div className="flex flex-col gap-2 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
+          <div><h2 className="text-lg font-semibold text-slate-900">Chứng chỉ gần đây</h2><p className="mt-0.5 text-xs text-slate-500">Dữ liệu thật từ API; đã cấp trong tập hiện tại: {stats.issued}</p></div>
+          <Link to="/dashboard/certificates" className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:text-blue-700">Xem toàn bộ <ArrowRight className="h-3.5 w-3.5" /></Link>
         </div>
 
-        {/* Right Chart: Category Breakdown */}
-        <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 flex flex-col justify-between">
-          <div className="flex items-start justify-between mb-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-semibold text-slate-900">
-                  Phân loại chứng chỉ (Minh họa)
-                </h2>
-              </div>
-              <p className="text-xs text-slate-500 mt-1">
-                Phân bố số lượng chứng chỉ số theo từng ngành học và lĩnh vực
-              </p>
-            </div>
-            <span className="text-[11px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
-              6 ngành chính
-            </span>
+        {loading ? <p className="py-10 text-sm text-slate-500">Đang tải dữ liệu...</p> : certificates.length === 0 ? <p className="py-10 text-sm text-slate-500">Chưa có chứng chỉ trên hệ thống.</p> : (
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[650px] border-collapse text-left text-sm">
+              <thead><tr className="border-b border-slate-200 bg-slate-50/75 text-xs font-semibold uppercase tracking-wider text-slate-500"><th className="px-4 py-3">Mã chứng chỉ</th><th className="px-4 py-3">Tên chứng chỉ</th><th className="px-4 py-3">Người nhận</th><th className="px-4 py-3">Ngày tạo</th><th className="px-4 py-3">Trạng thái</th><th className="px-4 py-3 text-right">Thao tác</th></tr></thead>
+              <tbody className="divide-y divide-slate-100">{certificates.map((certificate) => <tr key={certificate.id} className="group hover:bg-slate-50"><td className="whitespace-nowrap px-4 py-3.5"><span className="rounded-md border border-blue-100 bg-blue-50 px-2.5 py-1 font-mono text-xs font-medium text-blue-700">{certificate.certificateCode}</span></td><td className="px-4 py-3.5 font-medium text-slate-900">{certificate.title}</td><td className="whitespace-nowrap px-4 py-3.5 text-slate-700">{certificate.holderName}</td><td className="whitespace-nowrap px-4 py-3.5 text-slate-600">{formatDate(certificate.issueDate)}</td><td className="whitespace-nowrap px-4 py-3.5">{statusLabel(certificate.workflowStatus ?? certificate.status)}</td><td className="whitespace-nowrap px-4 py-3.5 text-right"><button type="button" onClick={() => setSelectedCertificate(certificate)} className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 hover:text-blue-800"><Eye className="h-3.5 w-3.5" />Xem</button></td></tr>)}</tbody>
+            </table>
           </div>
+        )}
+      </section>
 
-          <div className="w-full h-[300px]">
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart
-                data={mockCategoryData}
-                margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
-              >
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  vertical={false}
-                  stroke="#F1F5F9"
-                />
-                <XAxis
-                  dataKey="name"
-                  stroke="#94A3B8"
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={{ stroke: '#E2E8F0' }}
-                />
-                <YAxis
-                  stroke="#94A3B8"
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={{ stroke: '#E2E8F0' }}
-                />
-                <Tooltip content={<CustomChartTooltip />} />
-                <Legend
-                  verticalAlign="top"
-                  align="right"
-                  wrapperStyle={{ paddingBottom: 12, fontSize: 12 }}
-                  iconSize={10}
-                />
-                <Bar
-                  dataKey="value"
-                  name="Số lượng chứng chỉ"
-                  fill="#2563EB"
-                  radius={[4, 4, 0, 0]}
-                  barSize={24}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-      </div>
-
-      {/* Row 3: Recent Certificates Table */}
-      <div className="mt-6 bg-white rounded-xl shadow-xs border border-slate-200 p-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-slate-100">
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-lg font-semibold text-slate-900">
-                Chứng chỉ gần đây
-              </h2>
-              <span className="text-xs text-slate-500 font-normal">
-                (Dữ liệu minh họa)
-              </span>
-            </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Danh sách các chứng chỉ số được cập nhật gần nhất trên hệ thống EduCertify
-            </p>
-          </div>
-
-          <Link
-            to="/dashboard/certificates"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:text-blue-700 transition-colors"
-          >
-            <span>Xem toàn bộ chứng chỉ</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
-
-        {/* Table responsive wrapper */}
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left text-sm border-collapse min-w-[650px]">
-            <thead>
-              <tr className="border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider bg-slate-50/75">
-                <th scope="col" className="py-3 px-4 rounded-l-lg">
-                  Mã chứng chỉ
-                </th>
-                <th scope="col" className="py-3 px-4">
-                  Tên chứng chỉ
-                </th>
-                <th scope="col" className="py-3 px-4">
-                  Người nhận
-                </th>
-                <th scope="col" className="py-3 px-4">
-                  Ngày cấp
-                </th>
-                <th scope="col" className="py-3 px-4">
-                  Trạng thái
-                </th>
-                <th scope="col" className="py-3 px-4 text-right rounded-r-lg">
-                  Hành động
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {recentCertificates.map((cert) => (
-                <tr
-                  key={cert.id}
-                  className="hover:bg-slate-50 transition-colors group"
-                >
-                  <td className="py-3.5 px-4 whitespace-nowrap">
-                    <span className="font-mono text-xs font-medium text-blue-700 bg-blue-50 px-2.5 py-1 rounded-md border border-blue-100">
-                      {cert.certificateCode || cert.code || cert.id}
-                    </span>
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <div className="font-medium text-slate-900 group-hover:text-blue-600 transition-colors max-w-xs truncate" title={cert.title}>
-                      {cert.title}
-                    </div>
-                    {cert.issuerName && (
-                      <div className="text-xs text-slate-400 truncate max-w-xs">
-                        {cert.issuerName}
-                      </div>
-                    )}
-                  </td>
-                  <td className="py-3.5 px-4 whitespace-nowrap">
-                    <div className="font-medium text-slate-800">
-                      {cert.holderName}
-                    </div>
-                    {cert.holderEmail && (
-                      <div className="text-xs text-slate-400">
-                        {cert.holderEmail}
-                      </div>
-                    )}
-                  </td>
-                  <td className="py-3.5 px-4 whitespace-nowrap text-slate-600">
-                    {formatDate(cert.issueDate)}
-                  </td>
-                  <td className="py-3.5 px-4 whitespace-nowrap">
-                    {renderStatusBadge(cert.status)}
-                  </td>
-                  <td className="py-3.5 px-4 whitespace-nowrap text-right">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedCertificate(cert)}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-                      title="Xem chi tiết"
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                      <span>Xem</span>
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Certificate Detail Modal */}
-      {selectedCertificate && (
-        <Modal
-          isOpen={!!selectedCertificate}
-          onClose={() => setSelectedCertificate(null)}
-          title={selectedCertificate.title}
-          size="xl"
-          footer={
-            <Button
-              variant="secondary"
-              size="md"
-              onClick={() => setSelectedCertificate(null)}
-            >
-              Đóng
-            </Button>
-          }
-        >
-          <div className="space-y-6">
-            {/* Visual Certificate Card */}
-            <div className="py-2">
-              <CertificateCard certificate={selectedCertificate} />
-            </div>
-
-            {/* Detailed metadata list */}
-            <div className="bg-slate-50 rounded-xl p-5 border border-slate-200">
-              <div className="flex items-center gap-2 mb-4">
-                <Award className="w-4 h-4 text-blue-600" />
-                <h3 className="text-sm font-semibold text-slate-900">
-                  Thông tin văn bằng chi tiết
-                </h3>
-              </div>
-
-              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3.5 text-xs">
-                <div>
-                  <dt className="text-slate-500 font-medium">Mã chứng chỉ</dt>
-                  <dd className="font-mono font-semibold text-slate-800 mt-0.5">
-                    {selectedCertificate.certificateCode || selectedCertificate.code}
-                  </dd>
-                </div>
-
-                <div>
-                  <dt className="text-slate-500 font-medium">Trạng thái xác thực</dt>
-                  <dd className="mt-0.5">
-                    {renderStatusBadge(selectedCertificate.status)}
-                  </dd>
-                </div>
-
-                <div>
-                  <dt className="text-slate-500 font-medium">Người nhận chứng chỉ</dt>
-                  <dd className="font-semibold text-slate-900 mt-0.5">
-                    {selectedCertificate.holderName}
-                  </dd>
-                </div>
-
-                <div>
-                  <dt className="text-slate-500 font-medium">Email người nhận</dt>
-                  <dd className="text-slate-700 mt-0.5">
-                    {selectedCertificate.holderEmail || '—'}
-                  </dd>
-                </div>
-
-                <div>
-                  <dt className="text-slate-500 font-medium">Cơ quan / Đơn vị cấp</dt>
-                  <dd className="font-medium text-slate-800 mt-0.5">
-                    {selectedCertificate.issuerName || 'Hệ thống EduCertify'}
-                  </dd>
-                </div>
-
-                <div>
-                  <dt className="text-slate-500 font-medium">Ngày phát hành</dt>
-                  <dd className="font-medium text-slate-800 mt-0.5">
-                    {formatDate(selectedCertificate.issueDate)}
-                  </dd>
-                </div>
-
-                {selectedCertificate.expiryDate && (
-                  <div>
-                    <dt className="text-slate-500 font-medium">Ngày hết hạn</dt>
-                    <dd className="font-medium text-slate-800 mt-0.5">
-                      {formatDate(selectedCertificate.expiryDate)}
-                    </dd>
-                  </div>
-                )}
-
-                {selectedCertificate.description && (
-                  <div className="sm:col-span-2">
-                    <dt className="text-slate-500 font-medium">Mô tả văn bằng</dt>
-                    <dd className="text-slate-700 mt-0.5 leading-relaxed bg-white p-3 rounded-lg border border-slate-200">
-                      {selectedCertificate.description}
-                    </dd>
-                  </div>
-                )}
-
-                {selectedCertificate.txHash && (
-                  <div className="sm:col-span-2 pt-2 border-t border-slate-200/80">
-                    <dt className="text-slate-500 font-medium">
-                      Mã băm giao dịch Blockchain (TxHash)
-                    </dt>
-                    <dd className="mt-1 flex items-center justify-between gap-2 bg-white px-3 py-2 rounded-lg border border-slate-200 font-mono text-slate-800 break-all">
-                      <span className="text-[11px]">{selectedCertificate.txHash}</span>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleCopyTx(selectedCertificate.txHash!)}
-                          className="p-1 rounded text-slate-400 hover:text-blue-600 hover:bg-slate-100 transition-colors"
-                          title="Sao chép TxHash"
-                        >
-                          {copiedTx ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-600" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
-                          )}
-                        </button>
-                        <a
-                          href={`https://etherscan.io/tx/${selectedCertificate.txHash}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="p-1 rounded text-slate-400 hover:text-blue-600 hover:bg-slate-100 transition-colors"
-                          title="Mở trên Blockchain Explorer"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" />
-                        </a>
-                      </div>
-                    </dd>
-                  </div>
-                )}
-              </dl>
-            </div>
-          </div>
-        </Modal>
-      )}
+      <Modal isOpen={Boolean(selectedCertificate)} onClose={() => setSelectedCertificate(null)} title="Chi tiết chứng chỉ" size="xl">{selectedCertificate && <CertificateCard certificate={selectedCertificate} />}</Modal>
     </div>
   );
 };

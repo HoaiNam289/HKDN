@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 
 import type { Certificate } from '../types/types';
-import { createCertificate, listCertificates, revokeCertificate, toUiCertificate } from '../services/certificates';
+import { createCertificate, issueCertificate, listCertificates, retryCertificateBlockchain, revokeCertificate, toUiCertificate } from '../services/certificates';
 import PageHeader from '../components/common/PageHeader';
 import StatusBadge from '../components/common/StatusBadge';
 import Button from '../components/common/Button';
@@ -52,6 +52,7 @@ export const CertificatesPage: React.FC = () => {
 
   // Copy hash helper state
   const [copiedTx, setCopiedTx] = useState(false);
+  const [actionId, setActionId] = useState<string | null>(null);
 
   const loadCertificates = async () => {
     setLoading(true);
@@ -151,8 +152,37 @@ export const CertificatesPage: React.FC = () => {
             Đã thu hồi
           </StatusBadge>
         );
+      case 'expired':
+        return (
+          <StatusBadge status="danger" dot>
+            Đã hết hạn
+          </StatusBadge>
+        );
+      case 'failed':
+        return (
+          <StatusBadge status="danger" dot>
+            Lỗi Blockchain
+          </StatusBadge>
+        );
       default:
         return <StatusBadge status="default">{status}</StatusBadge>;
+    }
+  };
+
+  const handleIssue = async (certificate: Certificate, retry: boolean) => {
+    const action = retry ? 'thử lại ghi Blockchain' : 'phát hành chứng chỉ';
+    if (!window.confirm(`Bạn có chắc muốn ${action} "${certificate.title}"?`)) return;
+    setActionId(certificate.id);
+    try {
+      const response = retry
+        ? await retryCertificateBlockchain(certificate.id)
+        : await issueCertificate(certificate.id);
+      setCertificates((current) => current.map((item) => item.id === response.id ? toUiCertificate(response) : item));
+      setApiError('');
+    } catch {
+      setApiError(`Không thể ${action}. Kiểm tra cấu hình chữ ký, Blockchain và quyền truy cập.`);
+    } finally {
+      setActionId(null);
     }
   };
 
@@ -315,7 +345,7 @@ export const CertificatesPage: React.FC = () => {
             Hiển thị <span className="font-semibold text-slate-800">{filteredCertificates.length}</span> / {certificates.length} chứng chỉ
           </div>
           <div className="italic text-slate-400">
-            Hệ thống quản lý dữ liệu minh họa EduCertify
+            Hệ thống quản lý dữ liệu trực tiếp từ máy chủ EduCertify
           </div>
         </div>
       </div>
@@ -349,7 +379,11 @@ export const CertificatesPage: React.FC = () => {
             <tbody className="divide-y divide-slate-100">
               {filteredCertificates.length > 0 ? (
                 filteredCertificates.map((cert) => {
-                  const isRevoked = cert.status.toLowerCase() === 'revoked';
+                  const workflowStatus = cert.workflowStatus?.toUpperCase();
+                  const isRevoked = workflowStatus === 'REVOKED';
+                  const canIssue = workflowStatus === 'DRAFT';
+                  const canRetry = workflowStatus === 'PENDING_BLOCKCHAIN';
+                  const canRevoke = workflowStatus === 'ISSUED';
 
                   return (
                     <tr
@@ -413,7 +447,33 @@ export const CertificatesPage: React.FC = () => {
                             <span>Xem</span>
                           </button>
 
-                          {!isRevoked ? (
+                          {canIssue && (
+                            <button
+                              type="button"
+                              disabled={actionId === cert.id}
+                              onClick={() => void handleIssue(cert, false)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-600 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                              title="Phát hành chứng chỉ"
+                            >
+                              <Award className="w-3.5 h-3.5" />
+                              <span>Phát hành</span>
+                            </button>
+                          )}
+
+                          {canRetry && (
+                            <button
+                              type="button"
+                              disabled={actionId === cert.id}
+                              onClick={() => void handleIssue(cert, true)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-amber-600 hover:text-amber-700 hover:bg-amber-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                              title="Thử lại Blockchain"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              <span>Thử lại</span>
+                            </button>
+                          )}
+
+                          {canRevoke ? (
                             <button
                               type="button"
                               onClick={() => setCertToRevoke(cert)}
@@ -423,11 +483,11 @@ export const CertificatesPage: React.FC = () => {
                               <Ban className="w-3.5 h-3.5" />
                               <span>Thu hồi</span>
                             </button>
-                          ) : (
+                          ) : isRevoked ? (
                             <span className="text-xs text-slate-400 px-2.5 py-1 italic">
                               Đã thu hồi
                             </span>
-                          )}
+                          ) : null}
                         </div>
                       </td>
                     </tr>
@@ -497,7 +557,7 @@ export const CertificatesPage: React.FC = () => {
         <form onSubmit={handleCreateSubmit} className="space-y-4">
           <p className="text-xs text-slate-500 mb-2">
             Điền các thông tin cần thiết để khởi tạo văn bằng chứng chỉ số.
-            Hệ thống sẽ cấp mã định danh và mô phỏng giao dịch ghi lên sổ cái EduCertify.
+            Hệ thống sẽ cấp mã định danh và lưu chứng chỉ ở trạng thái bản nháp trước khi phát hành.
           </p>
 
           {/* Tên chứng chỉ */}

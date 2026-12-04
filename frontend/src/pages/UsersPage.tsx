@@ -39,7 +39,7 @@ export default function UsersPage() {
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void load() }, [load])
 
-  const save = async (payload: { email: string; fullName: string; roles: Role[]; enabled?: boolean; locked?: boolean }, user?: UserRecord) => {
+  const save = async (payload: { email: string; fullName: string; roles: Role[]; password?: string; enabled?: boolean; locked?: boolean }, user?: UserRecord) => {
     if (user && !window.confirm(`Xác nhận cập nhật tài khoản ${user.email}?`)) return
     try {
       if (user) await api.patch(`/admin/users/${user.id}`, payload)
@@ -67,7 +67,7 @@ export default function UsersPage() {
 
 export { UsersPage }
 
-function UserForm({ user, creating, onCancel, onSave, onReset }: { user?: UserRecord; creating?: boolean; onCancel: () => void; onSave: (payload: { email: string; fullName: string; roles: Role[]; enabled?: boolean; locked?: boolean }) => void; onReset?: (password: string) => Promise<void> }) {
+function UserForm({ user, creating, onCancel, onSave, onReset }: { user?: UserRecord; creating?: boolean; onCancel: () => void; onSave: (payload: { email: string; fullName: string; roles: Role[]; password?: string; enabled?: boolean; locked?: boolean }) => void; onReset?: (password: string) => Promise<void> }) {
   const [fullName, setFullName] = useState(user?.fullName || '')
   const [email, setEmail] = useState(user?.email || '')
   const [password, setPassword] = useState('')
@@ -76,6 +76,6 @@ function UserForm({ user, creating, onCancel, onSave, onReset }: { user?: UserRe
   const [locked, setLocked] = useState(user?.locked || false)
   const [error, setError] = useState('')
   const toggleRole = (value: Role) => setRoles((current) => current.includes(value) ? current.filter((item) => item !== value) : [...current, value])
-  const submit = (event: React.FormEvent) => { event.preventDefault(); if (!fullName.trim() || !/^\S+@\S+\.\S+$/.test(email.trim())) return setError('Vui lòng nhập họ tên và email hợp lệ.'); if (creating && password.length < 12) return setError('Mật khẩu phải có ít nhất 12 ký tự.'); if (!roles.length) return setError('Tài khoản phải có ít nhất một vai trò.'); onSave({ fullName: fullName.trim(), email: email.trim(), roles, ...(creating ? {} : { enabled, locked }) }) }
+  const submit = (event: React.FormEvent) => { event.preventDefault(); if (!fullName.trim() || !/^\S+@\S+\.\S+$/.test(email.trim())) return setError('Vui lòng nhập họ tên và email hợp lệ.'); if (creating && password.length < 12) return setError('Mật khẩu phải có ít nhất 12 ký tự.'); if (!roles.length) return setError('Tài khoản phải có ít nhất một vai trò.'); onSave({ fullName: fullName.trim(), email: email.trim(), roles, ...(creating ? { password } : { enabled, locked }) }) }
   return <form onSubmit={submit} className="space-y-4"><p className="text-xs text-slate-500">Mật khẩu không được hiển thị lại và sẽ được mã hóa BCrypt.</p>{error && <p className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">{error}</p>}<Input label="Họ và tên" value={fullName} onChange={(event) => setFullName(event.target.value)} required /><Input label="Email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />{creating && <Input label="Mật khẩu" type="password" value={password} onChange={(event) => setPassword(event.target.value)} required minLength={12} />}<fieldset><legend className="text-sm font-medium text-slate-700 mb-2">Vai trò</legend><div className="grid grid-cols-3 gap-2">{(['ADMIN', 'ISSUER', 'STUDENT'] as Role[]).map((item) => <label key={item} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={roles.includes(item)} onChange={() => toggleRole(item)} />{roleNames[item]}</label>)}</div></fieldset>{!creating && <><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />Được phép đăng nhập</label><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={locked} onChange={(event) => setLocked(event.target.checked)} />Khóa tài khoản</label></>}{!creating && onReset && <div className="border-t pt-4"><Input label="Mật khẩu mới (tùy chọn)" type="password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={12} /><Button type="button" variant="secondary" size="sm" className="mt-2" disabled={password.length < 12} onClick={() => void onReset(password)}>Đặt lại mật khẩu</Button></div>}<div className="flex justify-end gap-2 pt-2"><Button type="button" variant="secondary" onClick={onCancel}>Hủy</Button><Button type="submit">{creating ? 'Tạo tài khoản' : 'Lưu thay đổi'}</Button></div></form>
 }

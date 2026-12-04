@@ -4,6 +4,9 @@ import com.hkdn.backend.dto.MaterialCreateRequest;
 import com.hkdn.backend.dto.MaterialResponse;
 import com.hkdn.backend.dto.MaterialUpdateRequest;
 import com.hkdn.backend.dto.MaterialVersionResponse;
+import com.hkdn.backend.dto.MaterialRejectRequest;
+import com.hkdn.backend.entity.MaterialReviewStatus;
+import com.hkdn.backend.entity.MaterialStatus;
 import com.hkdn.backend.service.MaterialService;
 import jakarta.validation.Valid;
 import org.springframework.core.io.ByteArrayResource;
@@ -31,6 +34,8 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.HashSet;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/api/materials")
@@ -78,22 +83,31 @@ public class MaterialController {
     }
 
     @GetMapping
-    public Page<MaterialResponse> list(@RequestParam(required = false) String q, Pageable pageable) {
-        return service.list(q, pageable);
+    @PreAuthorize("isAuthenticated()")
+    public Page<MaterialResponse> list(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) MaterialReviewStatus reviewStatus,
+            @RequestParam(required = false) MaterialStatus status,
+            Pageable pageable,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return service.list(q, reviewStatus, status, actorId(jwt), roles(jwt), pageable);
     }
 
     @GetMapping("/{id}")
-    public MaterialResponse get(@PathVariable UUID id) {
-        return service.get(id);
+    @PreAuthorize("isAuthenticated()")
+    public MaterialResponse get(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        return service.get(id, actorId(jwt), roles(jwt));
     }
 
     @PatchMapping("/{id}")
     @PreAuthorize("hasAnyRole('ADMIN','ISSUER')")
     public MaterialResponse update(
             @PathVariable UUID id,
-            @Valid @RequestBody MaterialUpdateRequest request
+            @Valid @RequestBody MaterialUpdateRequest request,
+            @AuthenticationPrincipal Jwt jwt
     ) {
-        return service.update(id, request);
+        return service.update(id, request, actorId(jwt), roles(jwt));
     }
 
     @PostMapping(value = "/{id}/versions", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -104,17 +118,19 @@ public class MaterialController {
             @RequestPart("file") MultipartFile file,
             @AuthenticationPrincipal Jwt jwt
     ) {
-        return service.upload(id, file, UUID.fromString(jwt.getSubject()));
+        return service.upload(id, file, actorId(jwt), roles(jwt));
     }
 
     @GetMapping("/{id}/versions")
-    public List<MaterialVersionResponse> versions(@PathVariable UUID id) {
-        return service.versions(id);
+    @PreAuthorize("isAuthenticated()")
+    public List<MaterialVersionResponse> versions(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        return service.versions(id, actorId(jwt), roles(jwt));
     }
 
     @GetMapping("/versions/{versionId}/download")
-    public ResponseEntity<ByteArrayResource> download(@PathVariable UUID versionId) {
-        var f = service.download(versionId);
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ByteArrayResource> download(@PathVariable UUID versionId, @AuthenticationPrincipal Jwt jwt) {
+        var f = service.download(versionId, actorId(jwt), roles(jwt));
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(
@@ -128,7 +144,37 @@ public class MaterialController {
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("hasAnyRole('ADMIN','ISSUER')")
-    public void archive(@PathVariable UUID id) {
-        service.archive(id);
+    public void archive(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        service.archive(id, actorId(jwt), roles(jwt));
+    }
+
+    @PostMapping("/{id}/approve")
+    @PreAuthorize("hasRole('ADMIN')")
+    public MaterialResponse approve(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        return service.approve(id, actorId(jwt));
+    }
+
+    @PostMapping("/{id}/reject")
+    @PreAuthorize("hasRole('ADMIN')")
+    public MaterialResponse reject(
+            @PathVariable UUID id,
+            @Valid @RequestBody MaterialRejectRequest request,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return service.reject(id, request.reason(), actorId(jwt));
+    }
+
+    @PostMapping("/{id}/resubmit")
+    @PreAuthorize("hasAnyRole('ADMIN','ISSUER')")
+    public MaterialResponse resubmit(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        return service.resubmit(id, actorId(jwt), roles(jwt));
+    }
+
+    private UUID actorId(Jwt jwt) {
+        return UUID.fromString(jwt.getSubject());
+    }
+
+    private Set<String> roles(Jwt jwt) {
+        return new HashSet<>(jwt.getClaimAsStringList("roles"));
     }
 }

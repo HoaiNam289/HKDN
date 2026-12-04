@@ -15,6 +15,8 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
+import java.util.HashSet;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/api/certificates")
@@ -33,7 +35,7 @@ public class CertificateController {
   if (email == null || email.isBlank()) {
    email = jwt.getClaimAsString("preferred_username");
   }
-  return service.myCertificates(email, pageable).map(CertificateResponse::from);
+  return service.myCertificates(email, pageable).map(service::toResponse);
  }
 
  @GetMapping
@@ -41,40 +43,46 @@ public class CertificateController {
  public Page<CertificateResponse> list(
          @RequestParam(required = false) String q,
          @RequestParam(required = false) CertificateStatus status,
-         Pageable pageable
+         Pageable pageable, @AuthenticationPrincipal Jwt jwt
  ) {
-  return service.list(q, status, pageable).map(CertificateResponse::from);
+  return service.listResponses(q, status, pageable, UUID.fromString(jwt.getSubject()), roles(jwt));
  }
 
  @GetMapping("/{id}")
  @PreAuthorize("isAuthenticated()")
  public CertificateResponse get(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
-  return CertificateResponse.from(service.getForUser(id, UUID.fromString(jwt.getSubject()), jwt.getClaimAsString("email"),
-          new java.util.HashSet<>(jwt.getClaimAsStringList("roles"))));
+  return service.toResponse(service.getForUser(id, UUID.fromString(jwt.getSubject()), jwt.getClaimAsString("email"), roles(jwt)));
  }
 
  @GetMapping("/code/{code}")
  @PreAuthorize("isAuthenticated()")
- public CertificateResponse getByCode(@PathVariable String code) {
-  return CertificateResponse.from(service.getByCode(code));
+ public CertificateResponse getByCode(@PathVariable String code, @AuthenticationPrincipal Jwt jwt) {
+  var certificate = service.getByCode(code);
+  return service.toResponse(service.getForUser(certificate.getId(), UUID.fromString(jwt.getSubject()), jwt.getClaimAsString("email"), roles(jwt)));
  }
 
  @PostMapping
  @PreAuthorize("hasAnyRole('ADMIN','ISSUER')")
  public CertificateResponse create(@Valid @RequestBody CertificateCreateRequest r, @AuthenticationPrincipal Jwt jwt) {
-  return CertificateResponse.from(service.create(r, UUID.fromString(jwt.getSubject())));
+  return service.toResponse(service.create(r, UUID.fromString(jwt.getSubject())));
  }
 
  @PutMapping("/{id}")
  @PreAuthorize("hasAnyRole('ADMIN','ISSUER')")
- public CertificateResponse update(@PathVariable UUID id, @Valid @RequestBody CertificateUpdateRequest r) {
-  return CertificateResponse.from(service.update(id, r));
+ public CertificateResponse update(@PathVariable UUID id, @Valid @RequestBody CertificateUpdateRequest r, @AuthenticationPrincipal Jwt jwt) {
+  return service.toResponse(service.update(id, r, UUID.fromString(jwt.getSubject()), roles(jwt)));
  }
 
  @PostMapping("/{id}/issue")
  @PreAuthorize("hasAnyRole('ADMIN','ISSUER')")
  public CertificateResponse issue(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
-  return CertificateResponse.from(service.issue(id, UUID.fromString(jwt.getSubject())));
+  return service.toResponse(service.issue(id, UUID.fromString(jwt.getSubject()), roles(jwt)));
+ }
+
+ @PostMapping("/{id}/retry-blockchain")
+ @PreAuthorize("hasAnyRole('ADMIN','ISSUER')")
+ public CertificateResponse retry(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+  return service.toResponse(service.retry(id, UUID.fromString(jwt.getSubject()), roles(jwt)));
  }
 
  @PostMapping("/{id}/revoke")
@@ -84,6 +92,10 @@ public class CertificateController {
          @Valid @RequestBody RevokeCertificateRequest r,
          @AuthenticationPrincipal Jwt jwt
  ) {
-  return CertificateResponse.from(service.revoke(id, r, UUID.fromString(jwt.getSubject())));
+  return service.toResponse(service.revoke(id, r, UUID.fromString(jwt.getSubject()), roles(jwt)));
+ }
+
+ private Set<String> roles(Jwt jwt) {
+  return new HashSet<>(jwt.getClaimAsStringList("roles"));
  }
 }

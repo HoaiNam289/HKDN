@@ -21,6 +21,8 @@ export type ApiCertificate = {
   status: string
   contentHash?: string | null
   blockchainTxHash?: string | null
+  blockchainStatus?: 'PENDING' | 'CONFIRMED' | 'FAILED' | 'UNAVAILABLE' | null
+  blockchainError?: string | null
   issuedAt?: string | null
   expiresAt?: string | null
   createdAt?: string
@@ -56,6 +58,11 @@ export const issueCertificate = async (id: string) => {
   return data
 }
 
+export const retryCertificateBlockchain = async (id: string) => {
+  const { data } = await api.post<ApiCertificate>(`/certificates/${id}/retry-blockchain`)
+  return data
+}
+
 export const revokeCertificate = async (id: string, reason: string) => {
   const { data } = await api.post<ApiCertificate>(`/certificates/${id}/revoke`, { reason })
   return data
@@ -67,6 +74,8 @@ export const downloadCertificate = async (id: string) => {
 }
 
 export function toUiCertificate(certificate: ApiCertificate) {
+  const workflowStatus = certificate.status.toUpperCase()
+  const isExpired = Boolean(certificate.expiresAt && new Date(certificate.expiresAt).getTime() <= Date.now())
   return {
     id: certificate.id,
     title: certificate.title,
@@ -80,7 +89,15 @@ export function toUiCertificate(certificate: ApiCertificate) {
     description: certificate.description ?? undefined,
     issueDate: certificate.issuedAt ?? certificate.createdAt ?? new Date().toISOString(),
     expiryDate: certificate.expiresAt ?? undefined,
-    status: certificate.status.toLowerCase() === 'issued' ? 'verified' : certificate.status.toLowerCase() === 'pending_blockchain' || certificate.status.toLowerCase() === 'draft' ? 'pending' : certificate.status.toLowerCase(),
+    status: isExpired && workflowStatus === 'ISSUED'
+      ? 'expired'
+      : workflowStatus === 'ISSUED' ? 'verified'
+        : certificate.blockchainStatus === 'FAILED' ? 'failed'
+          : workflowStatus === 'PENDING_BLOCKCHAIN' || workflowStatus === 'DRAFT' ? 'pending'
+          : workflowStatus.toLowerCase(),
+    workflowStatus,
+    blockchainStatus: certificate.blockchainStatus ?? undefined,
+    blockchainError: certificate.blockchainError ?? undefined,
     txHash: certificate.blockchainTxHash ?? undefined,
     blockchainHash: certificate.contentHash ?? undefined,
   }

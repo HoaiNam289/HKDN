@@ -1,0 +1,64 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const accounts = {
+  admin: { email: process.env.E2E_ADMIN_EMAIL ?? '', password: process.env.E2E_ADMIN_PASSWORD ?? '' },
+  issuer: { email: process.env.E2E_ISSUER_EMAIL ?? '', password: process.env.E2E_ISSUER_PASSWORD ?? '' },
+  student: { email: process.env.E2E_STUDENT_EMAIL ?? '', password: process.env.E2E_STUDENT_PASSWORD ?? '' },
+};
+
+function requireAccount(account: keyof typeof accounts) {
+  const value = accounts[account];
+  test.skip(!value.email || !value.password, `Set E2E_${account.toUpperCase()}_EMAIL and E2E_${account.toUpperCase()}_PASSWORD to run this test.`);
+  return value;
+}
+
+async function login(page: Page, account: keyof typeof accounts) {
+  const credentials = requireAccount(account);
+  await page.goto('/login');
+  await page.getByRole('textbox', { name: 'Email' }).fill(credentials.email);
+  await page.getByRole('textbox', { name: 'Mật khẩu' }).fill(credentials.password);
+  await page.getByRole('button', { name: 'Đăng nhập' }).click();
+  await expect(page).not.toHaveURL(/\/login$/);
+}
+
+test.describe('HKDN Giai đoạn 1 - real browser smoke tests', () => {
+  test('Admin loads live dashboard data and real certificate list', async ({ page }) => {
+    await login(page, 'admin');
+    await page.goto('/dashboard');
+    await expect(page.getByRole('heading', { name: 'Tổng quan hệ thống' })).toBeVisible();
+    await expect(page.getByText('Số liệu trực tiếp từ API quản lý chứng chỉ, học liệu và xác thực')).toBeVisible();
+    await page.goto('/dashboard/certificates');
+    await expect(page.getByText('Hệ thống quản lý dữ liệu trực tiếp từ máy chủ EduCertify')).toBeVisible();
+  });
+
+  test('Student sees live portal and is redirected from admin/issuer routes', async ({ page }) => {
+    await login(page, 'student');
+    await page.goto('/student/dashboard');
+    await expect(page.getByRole('heading', { name: /Xin chào/ })).toBeVisible();
+    await expect(page.getByText('Theo dữ liệu chứng chỉ thật')).toBeVisible();
+    await expect(page.getByText('Dữ liệu minh họa')).toHaveCount(0);
+    await page.goto('/dashboard');
+    await expect(page).toHaveURL(/\/home$/);
+    await page.goto('/issuer/dashboard');
+    await expect(page).toHaveURL(/\/home$/);
+  });
+
+  test('Issuer sees owner-scoped material workspace and live issuer dashboard', async ({ page }) => {
+    await login(page, 'issuer');
+    await page.goto('/my-materials');
+    await expect(page.getByRole('heading', { name: 'Học liệu của tôi' })).toBeVisible();
+    await page.getByRole('button', { name: 'Danh sách đã đăng' }).click();
+    await expect(page.getByText('Danh sách được tải trực tiếp từ máy chủ theo quyền sở hữu của bạn.')).toBeVisible();
+    await page.goto('/issuer/dashboard');
+    await expect(page.getByText('Dữ liệu trực tiếp từ API Issuer')).toBeVisible();
+    await expect(page.getByText('Đang đồng bộ dữ liệu')).toHaveCount(0);
+  });
+
+  test('Public verification handles an unknown certificate code', async ({ page }) => {
+    await page.goto('/verify');
+    await page.getByRole('textbox', { name: 'Mã chứng chỉ số' }).fill('CERT-E2E-NOT-FOUND');
+    await page.getByRole('button', { name: 'Xác thực' }).click();
+    await expect(page.getByText('Không tìm thấy')).toBeVisible();
+    await expect(page.getByText('Không có chứng chỉ nào khớp với mã hoặc tài liệu bạn cung cấp.')).toBeVisible();
+  });
+});
