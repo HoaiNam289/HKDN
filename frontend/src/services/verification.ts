@@ -9,6 +9,9 @@ export type VerificationStatus =
   | 'NOT_FOUND'
   | 'INVALID';
 
+/** CONFIRMED: ma bam co tren chuoi; MISMATCH: khong co tren chuoi; UNAVAILABLE: chua ket noi Blockchain. */
+export type BlockchainStatus = 'CONFIRMED' | 'MISMATCH' | 'UNAVAILABLE';
+
 export interface VerificationResult {
   status: VerificationStatus;
   signatureValid: boolean;
@@ -22,6 +25,8 @@ export interface VerificationResult {
   message: string;
   contentHash: string | null;
   blockchainTxHash: string | null;
+  /** Ket qua doi chieu Blockchain; null khi chung chi chua den buoc doi chieu. */
+  blockchainStatus: BlockchainStatus | null;
 }
 
 export interface VerificationLog {

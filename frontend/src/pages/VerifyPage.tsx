@@ -44,11 +44,31 @@ import QrScanner from '../components/verify/QrScanner';
 import {
   verifyByCode,
   verifyByPdf,
+  type BlockchainStatus,
   type VerificationResult,
   type VerificationStatus,
 } from '../services/verification';
 
 type BadgeStatus = 'success' | 'warning' | 'danger' | 'info' | 'default';
+
+/** Nhan hien thi cho ket qua doi chieu Blockchain. */
+const BLOCKCHAIN_VIEW: Record<BlockchainStatus, { label: string; badge: BadgeStatus; detail: string }> = {
+  CONFIRMED: {
+    label: 'Khớp dữ liệu on-chain',
+    badge: 'success',
+    detail: 'Mã băm của chứng chỉ đã được ghi nhận trên Blockchain.',
+  },
+  MISMATCH: {
+    label: 'Không khớp on-chain',
+    badge: 'danger',
+    detail: 'Không tìm thấy mã băm của chứng chỉ trên Blockchain. Chứng chỉ có thể không do hệ thống phát hành.',
+  },
+  UNAVAILABLE: {
+    label: 'Chưa đối chiếu được',
+    badge: 'default',
+    detail: 'Hệ thống chưa kết nối Blockchain nên chưa đối chiếu on-chain. Kết quả dựa trên chữ ký số và mã băm.',
+  },
+};
 
 /** Nhan hien thi cho tung ket qua xac thuc. */
 const STATUS_VIEW: Record<VerificationStatus, { label: string; badge: BadgeStatus; detail: string }> = {
@@ -60,7 +80,7 @@ const STATUS_VIEW: Record<VerificationStatus, { label: string; badge: BadgeStatu
   UNVERIFIED: {
     label: 'Không xác thực được',
     badge: 'danger',
-    detail: 'Chữ ký số hoặc mã băm không khớp. Tài liệu có thể đã bị chỉnh sửa sau khi phát hành.',
+    detail: 'Chữ ký số, mã băm hoặc dữ liệu Blockchain không khớp. Tài liệu có thể đã bị chỉnh sửa hoặc không do hệ thống phát hành.',
   },
   REVOKED: {
     label: 'Đã bị thu hồi',
@@ -627,10 +647,21 @@ export const VerifyPage: React.FC = () => {
                         </div>
                         <h4 className="text-base font-bold text-slate-900">Trạng thái Blockchain</h4>
                       </div>
-                      <StatusBadge status={result.blockchainTxHash ? 'info' : 'default'} dot>
-                        {result.blockchainTxHash ? 'Đã ghi nhận on-chain' : 'Chưa có dữ liệu'}
-                      </StatusBadge>
+                      {result.blockchainStatus ? (
+                        <StatusBadge status={BLOCKCHAIN_VIEW[result.blockchainStatus].badge} dot>
+                          {BLOCKCHAIN_VIEW[result.blockchainStatus].label}
+                        </StatusBadge>
+                      ) : (
+                        <StatusBadge status="default" dot>
+                          Chưa có dữ liệu
+                        </StatusBadge>
+                      )}
                     </div>
+                    {result.blockchainStatus && (
+                      <p className="text-xs sm:text-sm text-slate-500">
+                        {BLOCKCHAIN_VIEW[result.blockchainStatus].detail}
+                      </p>
+                    )}
                     {result.blockchainTxHash ? (
                       <div className="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200 font-mono text-xs text-slate-800">
                         <span className="truncate">{result.blockchainTxHash}</span>
@@ -648,9 +679,11 @@ export const VerifyPage: React.FC = () => {
                         </button>
                       </div>
                     ) : (
-                      <p className="text-xs sm:text-sm text-slate-500">
-                        Chứng chỉ chưa được ghi lên Blockchain.
-                      </p>
+                      !result.blockchainStatus && (
+                        <p className="text-xs sm:text-sm text-slate-500">
+                          Chứng chỉ chưa được ghi lên Blockchain.
+                        </p>
+                      )
                     )}
                   </div>
                 </>

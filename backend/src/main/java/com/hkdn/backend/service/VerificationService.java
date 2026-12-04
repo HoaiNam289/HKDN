@@ -19,16 +19,22 @@ public class VerificationService {
     private final HashService hashes;
     private final CertificateDocumentService documents;
     private final DigitalSignatureService signatureService;
+    private final BlockchainService blockchain;
 
     public VerificationService(CertificateRepository certificates, DigitalSignatureRepository signatures,
                                 HashService hashes, CertificateDocumentService documents,
-                                DigitalSignatureService signatureService) {
+                                DigitalSignatureService signatureService, BlockchainService blockchain) {
         this.certificates = certificates;
         this.signatures = signatures;
         this.hashes = hashes;
         this.documents = documents;
         this.signatureService = signatureService;
+        this.blockchain = blockchain;
     }
+
+    public static final String BLOCKCHAIN_CONFIRMED = "CONFIRMED";
+    public static final String BLOCKCHAIN_MISMATCH = "MISMATCH";
+    public static final String BLOCKCHAIN_UNAVAILABLE = "UNAVAILABLE";
 
     @Transactional(readOnly = true)
     public VerificationResponse certificate(String code) {
@@ -38,20 +44,44 @@ public class VerificationService {
         }
         Certificate certificate = found.get();
         if (certificate.getStatus() == CertificateStatus.REVOKED) {
-            return response(certificate, "REVOKED", false, false, "Certificate has been revoked");
+            return response(certificate, "REVOKED", false, false, "Certificate has been revoked", null);
         }
         if (certificate.getStatus() != CertificateStatus.ISSUED) {
-            return response(certificate, "PENDING", false, false, "Certificate is not issued yet");
+            return response(certificate, "PENDING", false, false, "Certificate is not issued yet", null);
         }
         String hash = hashes.sha256(documents.pdf(certificate));
         boolean hashValid = hash.equalsIgnoreCase(certificate.getContentHash());
         DigitalSignature signature = certificate.getSignatureId() == null ? null
                 : signatures.findById(certificate.getSignatureId()).orElse(null);
         boolean signatureValid = signatureService.verify(signature, hash);
-        return response(certificate, hashValid && signatureValid ? "VALID" : "UNVERIFIED",
-                signatureValid, hashValid,
-                hashValid && signatureValid ? "Certificate is valid"
-                        : "Certificate evidence could not be fully verified");
+        String blockchainStatus = blockchainStatus(hash);
+        if (!hashValid || !signatureValid) {
+            return response(certificate, "UNVERIFIED", signatureValid, hashValid,
+                    "Certificate evidence could not be fully verified", blockchainStatus);
+        }
+        if (BLOCKCHAIN_MISMATCH.equals(blockchainStatus)) {
+            return response(certificate, "UNVERIFIED", signatureValid, hashValid,
+                    "Certificate hash is not recorded on blockchain", blockchainStatus);
+        }
+        return response(certificate, "VALID", signatureValid, hashValid, "Certificate is valid", blockchainStatus);
+    }
+
+    /**
+     * Doi chieu ma bam voi Blockchain.
+     * CONFIRMED: ma bam co tren chuoi; MISMATCH: Blockchain hoat dong nhung khong co ma bam nay;
+     * UNAVAILABLE: chua cau hinh Blockchain hoac khong ket noi duoc (khong lam hong ket qua xac thuc).
+     */
+    private String blockchainStatus(String hash) {
+        try {
+            if (!blockchain.available()) {
+                return BLOCKCHAIN_UNAVAILABLE;
+            }
+            return blockchain.verify(hash)
+                    .map(onChain -> onChain ? BLOCKCHAIN_CONFIRMED : BLOCKCHAIN_MISMATCH)
+                    .orElse(BLOCKCHAIN_UNAVAILABLE);
+        } catch (RuntimeException exception) {
+            return BLOCKCHAIN_UNAVAILABLE;
+        }
     }
 
     @Transactional(readOnly = true)
@@ -70,10 +100,10 @@ public class VerificationService {
     }
 
     private VerificationResponse response(Certificate certificate, String status, boolean signatureValid,
-                                          boolean hashValid, String message) {
+                                          boolean hashValid, String message, String blockchainStatus) {
         return new VerificationResponse(status, signatureValid, hashValid, certificate.getCode(),
                 certificate.getTitle(), certificate.getRecipientName(), certificate.getIssuerName(),
                 certificate.getIssuedAt(), certificate.getExpiresAt(), message,
-                certificate.getContentHash(), certificate.getBlockchainTxHash());
+                certificate.getContentHash(), certificate.getBlockchainTxHash(), blockchainStatus);
     }
 }
