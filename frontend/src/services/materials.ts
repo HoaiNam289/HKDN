@@ -48,9 +48,30 @@ export const listMaterials = async (params: {
   status?: MaterialStatus
   page?: number
   size?: number
-} = {}) => {
-  const { data } = await api.get<ApiPage<ApiMaterial>>('/materials', { params })
+  sort?: string[]
+} = {}, signal?: AbortSignal) => {
+  const { data } = await api.get<ApiPage<ApiMaterial>>('/materials', {
+    params,
+    paramsSerializer: { indexes: null },
+    signal,
+  })
   return data
+}
+
+export async function listStudentLibrary(signal: AbortSignal): Promise<ApiMaterial[]> {
+  const materials: ApiMaterial[] = []
+  let page = 0
+  let totalPages: number
+  do {
+    const result = await listMaterials({
+      page, size: 100, reviewStatus: 'APPROVED', status: 'ACTIVE',
+      sort: ['createdAt,desc', 'id,asc'],
+    }, signal)
+    materials.push(...result.content)
+    totalPages = result.totalPages
+    page += 1
+  } while (page < totalPages)
+  return materials
 }
 
 export const createMaterial = async (payload: {
