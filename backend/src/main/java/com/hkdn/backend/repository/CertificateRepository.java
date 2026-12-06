@@ -13,16 +13,25 @@ import java.util.UUID;
 
 public interface CertificateRepository extends JpaRepository<Certificate, UUID> {
     Optional<Certificate> findByCodeIgnoreCase(String code);
+
     Optional<Certificate> findByContentHashIgnoreCase(String contentHash);
+
     Page<Certificate> findByTitleContainingIgnoreCaseOrCodeContainingIgnoreCase(String title, String code, Pageable pageable);
+
     Page<Certificate> findByStatus(CertificateStatus status, Pageable pageable);
+
     Page<Certificate> findByIssuedByIdAndStatus(UUID issuedById, CertificateStatus status, Pageable pageable);
+
     Page<Certificate> findByIssuedByIdAndTitleContainingIgnoreCaseOrIssuedByIdAndCodeContainingIgnoreCase(
             UUID firstIssuerId, String title, UUID secondIssuerId, String code, Pageable pageable);
+
     Page<Certificate> findByRecipientEmailIgnoreCase(String recipientEmail, Pageable pageable);
+
+    Page<Certificate> findByIssuedById(UUID issuedById, Pageable pageable);
+
     @Query("""
             SELECT c FROM Certificate c
-            WHERE c.status = :status
+            WHERE (:status IS NULL OR c.status = :status)
               AND (:q = '' OR LOWER(c.title) LIKE LOWER(CONCAT('%', :q, '%'))
                    OR LOWER(c.code) LIKE LOWER(CONCAT('%', :q, '%')))
             """)
@@ -33,7 +42,7 @@ public interface CertificateRepository extends JpaRepository<Certificate, UUID> 
     @Query("""
             SELECT c FROM Certificate c
             WHERE c.issuedBy.id = :issuerId
-              AND c.status = :status
+              AND (:status IS NULL OR c.status = :status)
               AND (:q = '' OR LOWER(c.title) LIKE LOWER(CONCAT('%', :q, '%'))
                    OR LOWER(c.code) LIKE LOWER(CONCAT('%', :q, '%')))
             """)
