@@ -92,6 +92,11 @@ const STATUS_VIEW: Record<VerificationStatus, { label: string; badge: BadgeStatu
     badge: 'warning',
     detail: 'Chứng chỉ đã được tạo nhưng chưa hoàn tất phát hành.',
   },
+  EXPIRED: {
+    label: 'Đã hết hạn',
+    badge: 'warning',
+    detail: 'Chứng chỉ do hệ thống cấp nhưng đã quá thời hạn hiệu lực.',
+  },
   NOT_FOUND: {
     label: 'Không tìm thấy',
     badge: 'default',

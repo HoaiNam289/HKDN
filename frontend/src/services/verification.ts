@@ -6,6 +6,7 @@ export type VerificationStatus =
   | 'UNVERIFIED'
   | 'REVOKED'
   | 'PENDING'
+  | 'EXPIRED'
   | 'NOT_FOUND'
   | 'INVALID';
 

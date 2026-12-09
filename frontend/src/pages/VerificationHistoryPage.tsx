@@ -18,6 +18,7 @@ const RESULT_VIEW: Record<VerificationStatus, { label: string; badge: BadgeStatu
   UNVERIFIED: { label: 'Không xác thực được', badge: 'danger' },
   REVOKED: { label: 'Đã thu hồi', badge: 'danger' },
   PENDING: { label: 'Chưa phát hành', badge: 'warning' },
+  EXPIRED: { label: 'Đã hết hạn', badge: 'warning' },
   NOT_FOUND: { label: 'Không tìm thấy', badge: 'default' },
   INVALID: { label: 'Dữ liệu lỗi', badge: 'danger' },
 };
