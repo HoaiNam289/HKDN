@@ -20,13 +20,14 @@ import {
   X,
   Eye,
   EyeOff,
+  BookOpen,
 } from 'lucide-react';
 import Button from '../components/common/Button';
 import Input from '../components/common/Input';
 import StatusBadge from '../components/common/StatusBadge';
 import PortalHeader from '../components/common/PortalHeader';
 
-type VerifyTab = 'code' | 'qr' | 'pdf';
+type VerifyTab = 'code' | 'qr' | 'pdf' | 'material';
 
 /**
  * Format bytes into readable string
@@ -41,6 +42,7 @@ const formatFileSize = (bytes: number): string => {
 
 import { Loader2, AlertTriangle, XCircle, Clock } from 'lucide-react';
 import QrScanner from '../components/verify/QrScanner';
+import MaterialVerifyPanel from '../components/verify/MaterialVerifyPanel';
 import {
   verifyByCode,
   verifyByPdf,
@@ -249,7 +251,7 @@ export const VerifyPage: React.FC = () => {
         {/* Verification Methods Card with Tabs */}
         <div className="bg-white rounded-2xl border border-slate-200 shadow-md overflow-hidden">
           {/* Tab Navigation */}
-          <div className="grid grid-cols-3 border-b border-slate-200 bg-slate-50/60 p-1.5 gap-1.5 text-center">
+          <div className="grid grid-cols-2 sm:grid-cols-4 border-b border-slate-200 bg-slate-50/60 p-1.5 gap-1.5 text-center">
             <button
               type="button"
               onClick={() => setActiveTab('code')}
@@ -287,6 +289,19 @@ export const VerifyPage: React.FC = () => {
             >
               <FileUp className="w-4 h-4" />
               <span>Upload PDF</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('material')}
+              className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+                activeTab === 'material'
+                  ? 'bg-white text-blue-600 shadow-xs border border-slate-200/80'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              }`}
+            >
+              <BookOpen className="w-4 h-4" />
+              <span>Học liệu số</span>
             </button>
           </div>
 
@@ -341,6 +356,9 @@ export const VerifyPage: React.FC = () => {
             {activeTab === 'qr' && (
               <QrScanner onDetected={handleQrDetected} disabled={loading} />
             )}
+
+            {/* 4. Xac thuc hoc lieu so: co khu ket qua rieng ben trong */}
+            {activeTab === 'material' && <MaterialVerifyPanel />}
 
             {/* 3. Upload PDF tab */}
             {activeTab === 'pdf' && (
@@ -427,7 +445,8 @@ export const VerifyPage: React.FC = () => {
           </div>
         </div>
 
-        {/* 3. RESULT AREA */}
+        {/* 3. RESULT AREA (ket qua chung chi; hoc lieu hien ket qua trong tab cua no) */}
+        {activeTab !== 'material' && (
         <section className="space-y-4" aria-label="Khu vực kết quả xác thực" aria-live="polite">
           <div className="flex items-center justify-between px-1">
             <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">
@@ -697,6 +716,7 @@ export const VerifyPage: React.FC = () => {
             </div>
           )}
         </section>
+        )}
       </main>
 
       {/* 4. FOOTER */}
