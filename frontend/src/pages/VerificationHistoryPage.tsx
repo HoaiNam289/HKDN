@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, FileText, Hash, History, RefreshCw } from 'lucide-react';
+import { BookOpen, ChevronLeft, ChevronRight, FileText, Hash, History, RefreshCw } from 'lucide-react';
 import Button from '../components/common/Button';
 import PageHeader from '../components/common/PageHeader';
 import StatusBadge from '../components/common/StatusBadge';
 import {
   getVerificationHistory,
+  type VerificationLog,
   type VerificationLogPage,
   type VerificationStatus,
 } from '../services/verification';
@@ -21,6 +22,21 @@ const RESULT_VIEW: Record<VerificationStatus, { label: string; badge: BadgeStatu
   EXPIRED: { label: 'Đã hết hạn', badge: 'warning' },
   NOT_FOUND: { label: 'Không tìm thấy', badge: 'default' },
   INVALID: { label: 'Dữ liệu lỗi', badge: 'danger' },
+};
+
+/** Ket qua rieng cua xac thuc hoc lieu (cac ket qua con lai dung chung nhan voi chung chi). */
+const MATERIAL_RESULT_VIEW: Record<string, { label: string; badge: BadgeStatus }> = {
+  VALID: { label: 'Xác thực', badge: 'success' },
+  UNVERIFIED: { label: 'Chữ ký không hợp lệ', badge: 'danger' },
+  UNSIGNED: { label: 'Chưa ký số', badge: 'warning' },
+  PENDING: { label: 'Chưa được duyệt', badge: 'warning' },
+  ARCHIVED: { label: 'Đã ngừng sử dụng', badge: 'default' },
+};
+
+const resultView = (item: VerificationLog) => {
+  if (!item.result) return undefined;
+  if (item.method === 'MATERIAL' && MATERIAL_RESULT_VIEW[item.result]) return MATERIAL_RESULT_VIEW[item.result];
+  return RESULT_VIEW[item.result as VerificationStatus];
 };
 
 const formatDateTime = (value: string) =>
@@ -59,7 +75,7 @@ export default function VerificationHistoryPage() {
       <div className="max-w-7xl mx-auto space-y-6">
         <PageHeader
           title="Lịch sử xác thực"
-          description="Các lần tra cứu và xác thực chứng chỉ trên cổng công khai"
+          description="Các lần tra cứu và xác thực chứng chỉ, học liệu số trên cổng công khai"
           action={
             <Button
               variant="secondary"
@@ -90,7 +106,7 @@ export default function VerificationHistoryPage() {
               <thead className="bg-slate-50 text-xs font-semibold text-slate-600">
                 <tr>
                   <th className="px-6 py-3">Thời gian</th>
-                  <th className="px-6 py-3">Mã chứng chỉ</th>
+                  <th className="px-6 py-3">Chứng chỉ / Học liệu</th>
                   <th className="px-6 py-3">Cách xác thực</th>
                   <th className="px-6 py-3">Kết quả</th>
                   <th className="px-6 py-3">Địa chỉ IP</th>
@@ -109,14 +125,18 @@ export default function VerificationHistoryPage() {
                   </tr>
                 ) : (
                   data.items.map((item) => {
-                    const view = item.result ? RESULT_VIEW[item.result] : undefined;
+                    const view = resultView(item);
                     return (
                       <tr key={item.id} className="hover:bg-slate-50/60">
                         <td className="px-6 py-3 whitespace-nowrap text-slate-700">{formatDateTime(item.verifiedAt)}</td>
-                        <td className="px-6 py-3 font-mono text-slate-900">{item.certificateCode || '—'}</td>
+                        <td className={`px-6 py-3 text-slate-900 ${item.method === 'MATERIAL' ? '' : 'font-mono'}`}>
+                          {item.certificateCode || '—'}
+                        </td>
                         <td className="px-6 py-3">
                           <span className="inline-flex items-center gap-1.5 text-slate-700">
-                            {item.method === 'PDF' ? (
+                            {item.method === 'MATERIAL' ? (
+                              <><BookOpen className="w-4 h-4 text-slate-400" /> Học liệu số</>
+                            ) : item.method === 'PDF' ? (
                               <><FileText className="w-4 h-4 text-slate-400" /> Upload PDF</>
                             ) : (
                               <><Hash className="w-4 h-4 text-slate-400" /> Mã / QR</>
