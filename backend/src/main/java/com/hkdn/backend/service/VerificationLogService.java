@@ -1,5 +1,6 @@
 package com.hkdn.backend.service;
 
+import com.hkdn.backend.dto.MaterialVerificationResponse;
 import com.hkdn.backend.dto.VerificationLogPage;
 import com.hkdn.backend.dto.VerificationLogResponse;
 import com.hkdn.backend.dto.VerificationLogRow;
@@ -20,6 +21,8 @@ public class VerificationLogService {
     public static final String ENTITY_TYPE = "CERTIFICATE";
     public static final String METHOD_CODE = "CODE";
     public static final String METHOD_PDF = "PDF";
+    public static final String METHOD_MATERIAL = "MATERIAL";
+    public static final String ENTITY_TYPE_MATERIAL = "MATERIAL";
 
     private static final int MAX_PAGE_SIZE = 100;
 
@@ -34,7 +37,7 @@ public class VerificationLogService {
     /**
      * Ghi lai mot lan xac thuc. Nguoi xac thuc la khach (khong dang nhap) nen actor de trong.
      *
-     * @param method        METHOD_CODE hoac METHOD_PDF
+     * @param method        METHOD_CODE hoac METHOD_PDF (hoc lieu dung recordMaterial)
      * @param submittedCode ma nguoi dung nhap (dung khi khong tim thay chung chi)
      */
     @Transactional
@@ -44,6 +47,18 @@ public class VerificationLogService {
         entry.setEntityType(ENTITY_TYPE);
         entry.setEntityId(truncate(result.code() != null ? result.code() : submittedCode, 100));
         entry.setDetails("method=" + method + ";status=" + result.status());
+        entry.setIpAddress(truncate(ipAddress, 64));
+        auditLogs.save(entry);
+    }
+
+    /** Ghi lai mot lan xac thuc file hoc lieu; doi tuong ghi la ten hoc lieu (rong neu khong khop). */
+    @Transactional
+    public void recordMaterial(MaterialVerificationResponse result, String ipAddress) {
+        AuditLog entry = new AuditLog();
+        entry.setAction(ACTION);
+        entry.setEntityType(ENTITY_TYPE_MATERIAL);
+        entry.setEntityId(truncate(result.title(), 100));
+        entry.setDetails("method=" + METHOD_MATERIAL + ";status=" + result.status());
         entry.setIpAddress(truncate(ipAddress, 64));
         auditLogs.save(entry);
     }
