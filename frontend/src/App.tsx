@@ -11,6 +11,7 @@ import DashboardPage from './pages/DashboardPage'
 import CertificatesPage from './pages/CertificatesPage'
 import MaterialsPage from './pages/MaterialsPage'
 import MyMaterialsPage from './pages/MyMaterialsPage'
+import MaterialDetailPage from './pages/MaterialDetailPage'
 import UsersPage from './pages/UsersPage'
 import VerifyPage from './pages/VerifyPage'
 import RegisterPage from './pages/RegisterPage'
@@ -39,6 +40,16 @@ function App() {
         {/* ========== Trang chủ người dùng (công khai) ========== */}
         <Route element={<UserLayout />}>
           <Route path="/home" element={<HomePage />} />
+        </Route>
+
+        {/* ========== Thư viện & Chi tiết học liệu (mọi vai trò đã đăng nhập) ========== */}
+        <Route element={<RequireAuth />}>
+          <Route element={<RequireRole roles={['STUDENT', 'ISSUER', 'ADMIN']} />}>
+            <Route path="/materials" element={<UserLayout />}>
+              <Route index element={<MaterialLibrary />} />
+              <Route path=":id" element={<MaterialDetailPage />} />
+            </Route>
+          </Route>
         </Route>
 
         {/* ========== Student Portal (User Layout) ========== */}
