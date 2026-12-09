@@ -7,11 +7,13 @@ import com.hkdn.backend.repository.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
+import jakarta.persistence.criteria.Predicate;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -102,16 +104,67 @@ public class MaterialService {
     }
 
     @Transactional(readOnly = true)
-    public Page<MaterialResponse> list(String q, Pageable pageable) {
-        String query = q == null ? "" : q.trim();
-        return materials
-                .findByTitleContainingIgnoreCaseOrSubjectContainingIgnoreCase(query, query, pageable)
-                .map(this::toResponse);
+    public Page<MaterialResponse> list(
+            String q,
+            UUID subjectId,
+            UUID materialTypeId,
+            MaterialReviewStatus reviewStatus,
+            MaterialStatus status,
+            UUID ownerId,
+            Pageable pageable
+    ) {
+        Specification<Material> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            if (q != null && !q.isBlank()) {
+                String pattern = "%" + q.trim().toLowerCase(Locale.ROOT) + "%";
+                predicates.add(cb.or(
+                        cb.like(cb.lower(root.get("title")), pattern),
+                        cb.like(cb.lower(cb.coalesce(root.get("author"), "")), pattern),
+                        cb.like(cb.lower(cb.coalesce(root.get("subject"), "")), pattern),
+                        cb.like(cb.lower(cb.coalesce(root.get("description"), "")), pattern)
+                ));
+            }
+            if (subjectId != null) {
+                predicates.add(cb.equal(root.get("subjectEntity").get("id"), subjectId));
+            }
+            if (materialTypeId != null) {
+                predicates.add(cb.equal(root.get("materialType").get("id"), materialTypeId));
+            }
+            if (reviewStatus != null) {
+                predicates.add(cb.equal(root.get("reviewStatus"), reviewStatus));
+            }
+            if (status != null) {
+                predicates.add(cb.equal(root.get("status"), status));
+            }
+            if (ownerId != null) {
+                predicates.add(cb.equal(root.get("owner").get("id"), ownerId));
+            }
+
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        return materials.findAll(spec, pageable).map(this::toResponse);
     }
 
     @Transactional(readOnly = true)
-    public MaterialResponse get(UUID id) {
-        return toResponse(find(id));
+    public MaterialDetailResponse get(UUID id) {
+        Material m = find(id);
+        List<MaterialVersionResponse> versionList = versions.findByMaterialIdOrderByVersionNumberDesc(id)
+                .stream()
+                .map(MaterialVersionResponse::from)
+                .toList();
+        return MaterialDetailResponse.from(m, versionList);
+    }
+
+    @Transactional(readOnly = true)
+    public ResourceFile downloadLatest(UUID materialId) {
+        find(materialId);
+        List<MaterialVersion> list = versions.findByMaterialIdOrderByVersionNumberDesc(materialId);
+        if (list.isEmpty()) {
+            throw new ResourceNotFoundException("Học liệu chưa có tệp đính kèm");
+        }
+        return readResourceFile(list.get(0));
     }
 
     @Transactional
@@ -150,6 +203,10 @@ public class MaterialService {
     public ResourceFile download(UUID versionId) {
         MaterialVersion v = versions.findById(versionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiên bản học liệu"));
+        return readResourceFile(v);
+    }
+
+    private ResourceFile readResourceFile(MaterialVersion v) {
         Path file = storageRoot.resolve(v.getStorageKey()).normalize();
         if (!file.startsWith(storageRoot) || !Files.exists(file)) {
             throw new ResourceNotFoundException("Không tìm thấy tệp lưu trữ");

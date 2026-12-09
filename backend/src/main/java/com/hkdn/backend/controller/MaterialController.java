@@ -1,11 +1,15 @@
 package com.hkdn.backend.controller;
 
 import com.hkdn.backend.dto.*;
+import com.hkdn.backend.entity.MaterialReviewStatus;
+import com.hkdn.backend.entity.MaterialStatus;
 import com.hkdn.backend.service.MaterialService;
 import jakarta.validation.Valid;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.*;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -62,12 +66,58 @@ public class MaterialController {
     }
 
     @GetMapping
-    public Page<MaterialResponse> list(@RequestParam(required = false) String q, Pageable pageable) {
-        return service.list(q, pageable);
+    public Page<MaterialResponse> list(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) UUID subjectId,
+            @RequestParam(required = false) UUID materialTypeId,
+            @RequestParam(required = false) MaterialReviewStatus reviewStatus,
+            @RequestParam(required = false) MaterialStatus status,
+            @PageableDefault(size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
+    ) {
+        return service.list(q, subjectId, materialTypeId, reviewStatus, status, null, pageable);
+    }
+
+    @GetMapping("/library")
+    public Page<MaterialResponse> library(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) UUID subjectId,
+            @RequestParam(required = false) UUID materialTypeId,
+            @PageableDefault(size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
+    ) {
+        return service.list(
+                q,
+                subjectId,
+                materialTypeId,
+                MaterialReviewStatus.APPROVED,
+                MaterialStatus.ACTIVE,
+                null,
+                pageable
+        );
+    }
+
+    @GetMapping("/my")
+    @PreAuthorize("hasAnyRole('ADMIN','ISSUER')")
+    public Page<MaterialResponse> myMaterials(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) UUID subjectId,
+            @RequestParam(required = false) UUID materialTypeId,
+            @RequestParam(required = false) MaterialReviewStatus reviewStatus,
+            @PageableDefault(size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return service.list(
+                q,
+                subjectId,
+                materialTypeId,
+                reviewStatus,
+                MaterialStatus.ACTIVE,
+                UUID.fromString(jwt.getSubject()),
+                pageable
+        );
     }
 
     @GetMapping("/{id}")
-    public MaterialResponse get(@PathVariable UUID id) {
+    public MaterialDetailResponse get(@PathVariable UUID id) {
         return service.get(id);
     }
 
@@ -96,9 +146,24 @@ public class MaterialController {
         return service.versions(id);
     }
 
+    @GetMapping("/{id}/download")
+    public ResponseEntity<ByteArrayResource> downloadLatest(@PathVariable UUID id) {
+        return toDownloadResponse(service.downloadLatest(id));
+    }
+
     @GetMapping("/versions/{versionId}/download")
     public ResponseEntity<ByteArrayResource> download(@PathVariable UUID versionId) {
-        var f = service.download(versionId);
+        return toDownloadResponse(service.download(versionId));
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAnyRole('ADMIN','ISSUER')")
+    public void archive(@PathVariable UUID id) {
+        service.archive(id);
+    }
+
+    private ResponseEntity<ByteArrayResource> toDownloadResponse(MaterialService.ResourceFile f) {
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(
@@ -107,12 +172,5 @@ public class MaterialController {
                 )
                 .contentLength(f.bytes().length)
                 .body(new ByteArrayResource(f.bytes()));
-    }
-
-    @DeleteMapping("/{id}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasAnyRole('ADMIN','ISSUER')")
-    public void archive(@PathVariable UUID id) {
-        service.archive(id);
     }
 }
