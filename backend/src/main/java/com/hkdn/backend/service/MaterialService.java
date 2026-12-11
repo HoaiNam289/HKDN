@@ -110,21 +110,32 @@ public class MaterialService {
     }
 
     @Transactional(readOnly = true)
-    public Page<MaterialResponse> list(String q, MaterialReviewStatus reviewStatus, MaterialStatus status,
+    public Page<MaterialResponse> list(String q, UUID subjectId, UUID materialTypeId,
+                                       MaterialReviewStatus reviewStatus, MaterialStatus status,
                                        UUID actorId, Set<String> roles, Pageable pageable) {
-        String query = q == null ? "" : q.trim();
         UUID ownerId = roles.contains("ADMIN") || roles.contains("STUDENT") ? null : actorId;
         MaterialReviewStatus effectiveReview = roles.contains("STUDENT") ? MaterialReviewStatus.APPROVED : reviewStatus;
         MaterialStatus effectiveStatus = roles.contains("STUDENT") ? MaterialStatus.ACTIVE : status;
-        return materials.search(query, ownerId, effectiveReview, effectiveStatus, pageable)
+        return search(q, subjectId, materialTypeId, ownerId, effectiveReview, effectiveStatus, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<MaterialResponse> listOwned(String q, UUID subjectId, UUID materialTypeId,
+                                             MaterialReviewStatus reviewStatus, UUID ownerId, Pageable pageable) {
+        return search(q, subjectId, materialTypeId, ownerId, reviewStatus, MaterialStatus.ACTIVE, pageable);
+    }
+
+    private Page<MaterialResponse> search(String q, UUID subjectId, UUID materialTypeId, UUID ownerId,
+                                          MaterialReviewStatus reviewStatus, MaterialStatus status, Pageable pageable) {
+        return materials.search(q == null ? "" : q.trim(), subjectId, materialTypeId, ownerId, reviewStatus, status, pageable)
                 .map(this::toResponse);
     }
 
     @Transactional(readOnly = true)
-    public MaterialResponse get(UUID id, UUID actorId, Set<String> roles) {
+    public MaterialDetailResponse get(UUID id, UUID actorId, Set<String> roles) {
         Material material = find(id);
         assertCanView(material, actorId, roles);
-        return toResponse(material);
+        return MaterialDetailResponse.from(material, visibleVersions(id, roles));
     }
 
     @Transactional
@@ -177,8 +188,13 @@ public class MaterialService {
     public List<MaterialVersionResponse> versions(UUID id, UUID actorId, Set<String> roles) {
         Material material = find(id);
         assertCanView(material, actorId, roles);
-        Stream<MaterialVersion> stream = versions.findByMaterialIdOrderByVersionNumberDesc(id).stream();
-        if (roles.contains("STUDENT")) stream = stream.limit(1);
+        return visibleVersions(id, roles);
+    }
+
+    private List<MaterialVersionResponse> visibleVersions(UUID id, Set<String> roles) {
+        Stream<MaterialVersion> stream = roles.contains("STUDENT")
+                ? versions.findFirstByMaterialIdOrderByVersionNumberDesc(id).stream()
+                : versions.findByMaterialIdOrderByVersionNumberDesc(id).stream();
         return stream
                 .map(MaterialVersionResponse::from)
                 .toList();
@@ -197,6 +213,18 @@ public class MaterialService {
                 throw new AccessDeniedException("Sinh vien chi duoc tai phien ban da duyet moi nhat");
             }
         }
+        return readFile(v);
+    }
+
+    @Transactional(readOnly = true)
+    public ResourceFile downloadLatest(UUID id, UUID actorId, Set<String> roles) {
+        assertCanView(find(id), actorId, roles);
+        MaterialVersion version = versions.findFirstByMaterialIdOrderByVersionNumberDesc(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Học liệu chưa có tệp đính kèm"));
+        return readFile(version);
+    }
+
+    private ResourceFile readFile(MaterialVersion v) {
         Path file = storageRoot.resolve(v.getStorageKey()).normalize();
         if (!file.startsWith(storageRoot) || !Files.exists(file)) {
             throw new ResourceNotFoundException("Không tìm thấy tệp lưu trữ");

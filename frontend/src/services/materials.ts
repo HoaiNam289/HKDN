@@ -1,4 +1,5 @@
 import api from './api'
+import { materialService } from './materialService'
 import type { ApiPage } from './certificates'
 
 export type MaterialStatus = 'ACTIVE' | 'ARCHIVED'
@@ -63,10 +64,7 @@ export async function listStudentLibrary(signal: AbortSignal): Promise<ApiMateri
   let page = 0
   let totalPages: number
   do {
-    const result = await listMaterials({
-      page, size: 100, reviewStatus: 'APPROVED', status: 'ACTIVE',
-      sort: ['createdAt,desc', 'id,asc'],
-    }, signal)
+    const result = await materialService.getLibrary({ page, size: 100 }, signal)
     materials.push(...result.content)
     totalPages = result.totalPages
     page += 1

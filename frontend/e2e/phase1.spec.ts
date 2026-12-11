@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 const accounts = {
   admin: { email: process.env.E2E_ADMIN_EMAIL ?? '', password: process.env.E2E_ADMIN_PASSWORD ?? '' },
@@ -62,11 +63,11 @@ test.describe('HKDN Giai đoạn 1 - real browser smoke tests', () => {
     await expect(page.getByText('Không có chứng chỉ nào khớp với mã hoặc tài liệu bạn cung cấp.')).toBeVisible();
   });
 
-  test('Student can retry a failed library page and search across pages', async ({ page }) => {
+  test('Student can retry a library page, find its material and download the PDF from its detail page', async ({ page }) => {
     await login(page, 'student');
     const titles = ['Học liệu trang đầu', 'Học liệu trang sau'];
     let secondPageUnavailable = true;
-    await page.route(/\/api\/materials\?/, async (route) => {
+    await page.route(/\/api\/materials\/library\?/, async (route) => {
       const index = Number(new URL(route.request().url()).searchParams.get('page'));
       if (index === 1 && secondPageUnavailable) {
         return route.fulfill({ status: 503 });
@@ -91,5 +92,31 @@ test.describe('HKDN Giai đoạn 1 - real browser smoke tests', () => {
     await page.getByPlaceholder('Tìm học liệu...').fill(titles[1]);
     await expect(page.getByRole('heading', { name: titles[1], exact: true })).toBeVisible();
     await expect(page.getByRole('article')).toHaveCount(1);
+
+    const pdf = await readFile(new URL('./fixtures/phase1-test.pdf', import.meta.url));
+    const latest = {
+      id: 'v1', materialId: '2', versionNumber: 1, originalFilename: 'hoc-lieu.pdf',
+      fileSize: pdf.length, createdAt: '2026-11-30T00:00:00Z', contentHash: '', signatureId: null,
+    };
+    await page.route('**/api/materials/2', route => route.fulfill({ json: {
+      id: '2', title: titles[1], createdAt: latest.createdAt, reviewStatus: 'APPROVED',
+      status: 'ACTIVE', latestVersion: latest, versions: [latest],
+    } }));
+    await page.route('**/api/materials/2/download', route => route.fulfill({
+      contentType: 'application/pdf', body: pdf,
+    }));
+    await page.getByRole('article').getByRole('link', { name: 'Chi tiết' }).click();
+    await expect(page).toHaveURL(/\/materials\/2$/);
+    await expect(page.getByRole('heading', { name: titles[1], exact: true })).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: latest.originalFilename })).toBeVisible();
+    const downloadEvent = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Tải tệp PDF' }).click();
+    const download = await downloadEvent;
+    expect(download.suggestedFilename()).toBe(latest.originalFilename);
+    const downloadedPath = await download.path();
+    if (!downloadedPath) throw new Error('Playwright did not save the PDF');
+    expect(await readFile(downloadedPath)).toEqual(pdf);
+    await page.getByRole('button', { name: 'Quay lại thư viện' }).click();
+    await expect(page).toHaveURL(/\/student\/materials$/);
   });
 });
