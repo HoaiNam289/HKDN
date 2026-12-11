@@ -66,25 +66,30 @@ public class CertificateService {
         certificate.setRecipientName(request.recipientName().trim());
         certificate.setRecipientEmail(request.recipientEmail());
         certificate.setIssuerName(request.issuerName().trim());
+        validateExpiryNotPast(request.expiresAt());
         certificate.setExpiresAt(request.expiresAt());
         certificate.setIssuedBy(users.findWithRolesById(actor)
                 .orElseThrow(() -> new ResourceNotFoundException("Issuer not found")));
-        return certificates.save(certificate);
+        Certificate saved = certificates.save(certificate);
+        audit.record(actor, "CERTIFICATE_CREATED", "CERTIFICATE", saved.getId().toString(),
+                "code=" + saved.getCode() + ", status=" + saved.getStatus());
+        return saved;
     }
 
     @Transactional(readOnly = true)
     public Page<Certificate> list(String query, CertificateStatus status, Pageable pageable,
                                   UUID actor, Set<String> roles) {
-        if (status != null) {
-            if (roles.contains("ADMIN")) return certificates.findByStatus(status, pageable);
-            return certificates.findByIssuedByIdAndStatus(actor, status, pageable);
-        }
         String normalized = query == null ? "" : query.trim();
         if (roles.contains("ADMIN")) {
-            return certificates.findByTitleContainingIgnoreCaseOrCodeContainingIgnoreCase(normalized, normalized, pageable);
+            if (!normalized.isEmpty() || status != null) {
+                return certificates.searchByStatusAndQuery(status, normalized, pageable);
+            }
+            return certificates.findAll(pageable);
         }
-        return certificates.findByIssuedByIdAndTitleContainingIgnoreCaseOrIssuedByIdAndCodeContainingIgnoreCase(
-                actor, normalized, actor, normalized, pageable);
+        if (!normalized.isEmpty() || status != null) {
+            return certificates.searchByIssuerAndStatusAndQuery(actor, status, normalized, pageable);
+        }
+        return certificates.findByIssuedById(actor, pageable);
     }
 
     @Transactional(readOnly = true)
@@ -109,12 +114,15 @@ public class CertificateService {
         if (certificate.getStatus() != CertificateStatus.DRAFT) {
             throw new BusinessException("Only draft certificates can be edited");
         }
+        validateExpiryNotPast(request.expiresAt());
         certificate.setTitle(request.title().trim());
         certificate.setDescription(request.description());
         certificate.setRecipientName(request.recipientName().trim());
         certificate.setRecipientEmail(request.recipientEmail());
         certificate.setIssuerName(request.issuerName().trim());
         certificate.setExpiresAt(request.expiresAt());
+        audit.record(actor, "CERTIFICATE_UPDATED", "CERTIFICATE", certificate.getId().toString(),
+                "code=" + certificate.getCode());
         return certificate;
     }
 
@@ -209,7 +217,11 @@ public class CertificateService {
                 || isBlank(certificate.getRecipientName()) || isBlank(certificate.getIssuerName())) {
             throw new BusinessException("Certificate is missing required information");
         }
-        if (certificate.getExpiresAt() != null && !certificate.getExpiresAt().isAfter(Instant.now())) {
+        validateExpiryNotPast(certificate.getExpiresAt());
+    }
+
+    private void validateExpiryNotPast(Instant expiresAt) {
+        if (expiresAt != null && !expiresAt.isAfter(Instant.now())) {
             throw new BusinessException("Certificate expiry must be in the future");
         }
     }

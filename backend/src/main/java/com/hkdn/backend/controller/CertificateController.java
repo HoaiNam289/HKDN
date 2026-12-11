@@ -31,11 +31,7 @@ public class CertificateController {
  @GetMapping("/my")
  @PreAuthorize("isAuthenticated()")
  public Page<CertificateResponse> myCertificates(@AuthenticationPrincipal Jwt jwt, Pageable pageable) {
-  String email = jwt.getClaimAsString("email");
-  if (email == null || email.isBlank()) {
-   email = jwt.getClaimAsString("preferred_username");
-  }
-  return service.myCertificates(email, pageable).map(service::toResponse);
+  return service.myCertificates(resolveEmail(jwt), pageable).map(service::toResponse);
  }
 
  @GetMapping
@@ -51,14 +47,14 @@ public class CertificateController {
  @GetMapping("/{id}")
  @PreAuthorize("isAuthenticated()")
  public CertificateResponse get(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
-  return service.toResponse(service.getForUser(id, UUID.fromString(jwt.getSubject()), jwt.getClaimAsString("email"), roles(jwt)));
+  return service.toResponse(service.getForUser(id, UUID.fromString(jwt.getSubject()), resolveEmail(jwt), roles(jwt)));
  }
 
  @GetMapping("/code/{code}")
  @PreAuthorize("isAuthenticated()")
  public CertificateResponse getByCode(@PathVariable String code, @AuthenticationPrincipal Jwt jwt) {
   var certificate = service.getByCode(code);
-  return service.toResponse(service.getForUser(certificate.getId(), UUID.fromString(jwt.getSubject()), jwt.getClaimAsString("email"), roles(jwt)));
+  return service.toResponse(service.getForUser(certificate.getId(), UUID.fromString(jwt.getSubject()), resolveEmail(jwt), roles(jwt)));
  }
 
  @PostMapping
@@ -95,7 +91,16 @@ public class CertificateController {
   return service.toResponse(service.revoke(id, r, UUID.fromString(jwt.getSubject()), roles(jwt)));
  }
 
+ private String resolveEmail(Jwt jwt) {
+  String email = jwt.getClaimAsString("email");
+  if (email == null || email.isBlank()) {
+   email = jwt.getClaimAsString("preferred_username");
+  }
+  return email;
+ }
+
  private Set<String> roles(Jwt jwt) {
-  return new HashSet<>(jwt.getClaimAsStringList("roles"));
+  var roleClaims = jwt.getClaimAsStringList("roles");
+  return roleClaims == null ? Set.of() : new HashSet<>(roleClaims);
  }
 }
