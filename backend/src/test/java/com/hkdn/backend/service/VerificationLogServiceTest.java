@@ -1,5 +1,6 @@
 package com.hkdn.backend.service;
 
+import com.hkdn.backend.dto.MaterialVerificationResponse;
 import com.hkdn.backend.dto.VerificationLogPage;
 import com.hkdn.backend.dto.VerificationLogResponse;
 import com.hkdn.backend.dto.VerificationLogRow;
@@ -55,6 +56,29 @@ class VerificationLogServiceTest {
         assertEquals("method=CODE;status=VALID", field(saved, "details"));
         assertEquals("127.0.0.1", field(saved, "ipAddress"));
         assertNull(field(saved, "actor"));
+    }
+
+    @Test
+    void recordMaterialStoresTitleMethodAndResult() {
+        MaterialVerificationResponse valid = new MaterialVerificationResponse("VALID", true, true,
+                "Giao trinh Co so du lieu", "Khoa CNTT", "CSDL", 1, 1, "csdl.pdf", "Can bo", Instant.now(), "hash", "ok");
+
+        service.recordMaterial(valid, "127.0.0.1");
+
+        AuditLog saved = captureSaved();
+        assertEquals("CERTIFICATE_VERIFIED", field(saved, "action"));
+        assertEquals("MATERIAL", field(saved, "entityType"));
+        assertEquals("Giao trinh Co so du lieu", field(saved, "entityId"));
+        assertEquals("method=MATERIAL;status=VALID", field(saved, "details"));
+    }
+
+    @Test
+    void recordMaterialWithoutMatchLeavesEntityEmpty() {
+        service.recordMaterial(MaterialVerificationResponse.withoutMaterial("NOT_FOUND", "none"), "127.0.0.1");
+
+        AuditLog saved = captureSaved();
+        assertNull(field(saved, "entityId"));
+        assertEquals("method=MATERIAL;status=NOT_FOUND", field(saved, "details"));
     }
 
     @Test

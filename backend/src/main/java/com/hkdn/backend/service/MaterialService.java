@@ -4,6 +4,7 @@ import com.hkdn.backend.dto.*;
 import com.hkdn.backend.entity.*;
 import com.hkdn.backend.exception.*;
 import com.hkdn.backend.repository.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -53,6 +54,14 @@ public class MaterialService {
         this.storageRoot = Paths.get(root).toAbsolutePath().normalize();
         this.maxBytes = maxBytes;
         this.audit = audit;
+    }
+
+    /** Ky so hoc lieu khi duoc duyet. Gan qua setter de giu nguyen constructor. */
+    private MaterialSignatureService materialSignatures;
+
+    @Autowired(required = false)
+    public void setMaterialSignatures(MaterialSignatureService materialSignatures) {
+        this.materialSignatures = materialSignatures;
     }
 
     @Transactional
@@ -392,6 +401,9 @@ public class MaterialService {
         material.setReviewedAt(Instant.now());
         material.setRejectReason(null);
         Material saved = materials.save(material);
+        if (materialSignatures != null) {
+            materialSignatures.signLatestVersion(id, reviewerId);
+        }
         audit.record(reviewerId, "MATERIAL_APPROVED", "MATERIAL", id.toString(), "APPROVED");
         return toResponse(saved);
     }
