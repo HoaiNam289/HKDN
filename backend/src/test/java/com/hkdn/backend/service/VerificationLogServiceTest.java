@@ -1,6 +1,7 @@
 package com.hkdn.backend.service;
 
 import com.hkdn.backend.dto.MaterialVerificationResponse;
+import com.hkdn.backend.dto.VerificationLogFilter;
 import com.hkdn.backend.dto.VerificationLogPage;
 import com.hkdn.backend.dto.VerificationLogResponse;
 import com.hkdn.backend.dto.VerificationLogRow;
@@ -27,6 +28,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /** Kiem thu ghi va doc lich su xac thuc chung chi. */
@@ -141,6 +143,31 @@ class VerificationLogServiceTest {
         verify(history).findByAction(eq(VerificationLogService.ACTION), pageable.capture());
         assertEquals(0, pageable.getValue().getPageNumber());
         assertEquals(100, pageable.getValue().getPageSize());
+    }
+
+    @Test
+    void searchWithoutFilterUsesPlainList() {
+        when(history.findByAction(eq(VerificationLogService.ACTION), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
+
+        service.search(VerificationLogFilter.empty(), 0, 20);
+
+        verify(history).findByAction(eq(VerificationLogService.ACTION), any(Pageable.class));
+        verifyNoInteractions(search);
+    }
+
+    @Test
+    void searchWithFilterUsesSearchRepository() {
+        VerificationLogFilter filter = VerificationLogFilter.of("PDF", null, null, null, null);
+        VerificationLogRow row = new VerificationLogRow(UUID.randomUUID(), "CERT-1", "method=PDF;status=VALID",
+                "::1", Instant.now());
+        when(search.search(eq(VerificationLogService.ACTION), eq(filter), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(row), PageRequest.of(0, 20), 1));
+
+        VerificationLogPage page = service.search(filter, 0, 20);
+
+        assertEquals(1, page.total());
+        assertEquals("PDF", page.items().get(0).method());
     }
 
     private AuditLog captureSaved() {
