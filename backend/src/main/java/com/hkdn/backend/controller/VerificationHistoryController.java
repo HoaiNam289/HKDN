@@ -2,6 +2,7 @@ package com.hkdn.backend.controller;
 
 import com.hkdn.backend.dto.VerificationLogFilter;
 import com.hkdn.backend.dto.VerificationLogPage;
+import com.hkdn.backend.dto.VerificationSummary;
 import com.hkdn.backend.service.VerificationLogService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -38,5 +39,11 @@ public class VerificationHistoryController {
                                     @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                     @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         return verificationLogs.search(VerificationLogFilter.of(method, result, q, from, to), page, size);
+    }
+
+    /** Thong ke so luot xac thuc cho cac the tren dau trang lich su. */
+    @GetMapping("/summary")
+    public VerificationSummary summary() {
+        return verificationLogs.summary();
     }
 }
