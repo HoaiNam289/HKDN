@@ -33,6 +33,8 @@ class VerificationLogSearchTest {
     @Autowired
     private VerificationLogSearch search;
     @Autowired
+    private VerificationLogRepository history;
+    @Autowired
     private EntityManager entityManager;
 
     @BeforeEach
@@ -95,6 +97,16 @@ class VerificationLogSearchTest {
 
         assertEquals(4, page.getTotalElements());
         assertEquals(1, page.getContent().size());
+    }
+
+    @Test
+    void summaryQueriesGroupAndCountByTime() {
+        List<Object[]> groups = history.countByDetails(ACTION);
+        long total = groups.stream().mapToLong(row -> ((Number) row[1]).longValue()).sum();
+
+        assertEquals(4, groups.size());
+        assertEquals(4, total);
+        assertEquals(2, history.countSince(ACTION, Instant.parse("2026-12-10T00:00:00Z")));
     }
 
     private long count(VerificationLogFilter filter) {

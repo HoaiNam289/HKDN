@@ -6,6 +6,7 @@ import com.hkdn.backend.dto.VerificationLogPage;
 import com.hkdn.backend.dto.VerificationLogResponse;
 import com.hkdn.backend.dto.VerificationLogRow;
 import com.hkdn.backend.dto.VerificationResponse;
+import com.hkdn.backend.dto.VerificationSummary;
 import com.hkdn.backend.entity.AuditLog;
 import com.hkdn.backend.repository.AuditLogRepository;
 import com.hkdn.backend.repository.VerificationLogRepository;
@@ -18,7 +19,9 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
@@ -168,6 +171,44 @@ class VerificationLogServiceTest {
 
         assertEquals(1, page.total());
         assertEquals("PDF", page.items().get(0).method());
+    }
+
+    @Test
+    void summaryCountsByResultMethodAndTime() {
+        when(history.countByDetails(VerificationLogService.ACTION)).thenReturn(List.of(
+                new Object[]{"method=CODE;status=VALID", 5L},
+                new Object[]{"method=PDF;status=VALID", 2L},
+                new Object[]{"method=PDF;status=UNVERIFIED", 1L},
+                new Object[]{"method=MATERIAL;status=NOT_FOUND", 3L}));
+        // 2026-12-10 08:00 gio Viet Nam
+        service.setClock(Clock.fixed(Instant.parse("2026-12-10T01:00:00Z"), ZoneOffset.UTC));
+        Instant startOfToday = Instant.parse("2026-12-09T17:00:00Z");
+        Instant startOfWeek = Instant.parse("2026-12-03T17:00:00Z");
+        when(history.countSince(VerificationLogService.ACTION, startOfToday)).thenReturn(4L);
+        when(history.countSince(VerificationLogService.ACTION, startOfWeek)).thenReturn(9L);
+
+        VerificationSummary summary = service.summary();
+
+        assertEquals(11, summary.total());
+        assertEquals(7, summary.valid());
+        assertEquals(4, summary.today());
+        assertEquals(9, summary.last7Days());
+        assertEquals(7L, summary.byResult().get("VALID"));
+        assertEquals(3L, summary.byResult().get("NOT_FOUND"));
+        assertEquals(5L, summary.byMethod().get("CODE"));
+        assertEquals(3L, summary.byMethod().get("PDF"));
+        assertEquals(3L, summary.byMethod().get("MATERIAL"));
+    }
+
+    @Test
+    void summaryOfEmptyHistoryIsZero() {
+        when(history.countByDetails(VerificationLogService.ACTION)).thenReturn(List.of());
+
+        VerificationSummary summary = service.summary();
+
+        assertEquals(0, summary.total());
+        assertEquals(0, summary.valid());
+        assertEquals(0, summary.byResult().size());
     }
 
     private AuditLog captureSaved() {
