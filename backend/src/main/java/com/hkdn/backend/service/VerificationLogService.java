@@ -19,6 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -34,6 +36,25 @@ public class VerificationLogService {
     public static final String ENTITY_TYPE_MATERIAL = "MATERIAL";
 
     private static final int MAX_PAGE_SIZE = 100;
+    /** Gioi han so dong khi xuat file CSV. */
+    public static final int MAX_EXPORT_ROWS = 5000;
+
+    private static final DateTimeFormatter CSV_TIME = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss")
+            .withZone(VerificationLogFilter.ZONE);
+    private static final Map<String, String> METHOD_LABELS = Map.of(
+            METHOD_CODE, "Mã / QR",
+            METHOD_PDF, "Upload PDF",
+            METHOD_MATERIAL, "Học liệu số");
+    private static final Map<String, String> RESULT_LABELS = Map.of(
+            "VALID", "Hợp lệ",
+            "UNVERIFIED", "Không xác thực được",
+            "REVOKED", "Đã thu hồi",
+            "PENDING", "Chưa phát hành / chưa duyệt",
+            "EXPIRED", "Đã hết hạn",
+            "NOT_FOUND", "Không tìm thấy",
+            "INVALID", "Dữ liệu lỗi",
+            "UNSIGNED", "Chưa ký số",
+            "ARCHIVED", "Đã ngừng sử dụng");
 
     private final AuditLogRepository auditLogs;
     private final VerificationLogRepository history;
@@ -117,6 +138,50 @@ public class VerificationLogService {
                 byResult.getOrDefault("VALID", 0L),
                 byResult,
                 byMethod);
+    }
+
+    /**
+     * Xuat lich su xac thuc (theo bo loc) ra CSV, toi da MAX_EXPORT_ROWS dong moi nhat.
+     * Khong kem BOM; controller them BOM de Excel doc dung tieng Viet.
+     */
+    @Transactional(readOnly = true)
+    public String exportCsv(VerificationLogFilter filter) {
+        VerificationLogFilter safeFilter = filter == null ? VerificationLogFilter.empty() : filter;
+        List<VerificationLogRow> rows = search.rows(ACTION, safeFilter, 0, MAX_EXPORT_ROWS);
+        StringBuilder csv = new StringBuilder("Thời gian,Chứng chỉ / Học liệu,Cách xác thực,Kết quả,Địa chỉ IP\r\n");
+        for (VerificationLogRow row : rows) {
+            String method = detail(row.details(), "method");
+            String result = detail(row.details(), "status");
+            csv.append(csvCell(row.createdAt() == null ? "" : CSV_TIME.format(row.createdAt()))).append(',')
+                    .append(csvCell(row.entityId())).append(',')
+                    .append(csvCell(label(METHOD_LABELS, method))).append(',')
+                    .append(csvCell(label(RESULT_LABELS, result))).append(',')
+                    .append(csvCell(row.ipAddress())).append("\r\n");
+        }
+        return csv.toString();
+    }
+
+    /** Nhan tieng Viet; gia tri la thi giu nguyen (Map.of khong nhan khoa null). */
+    private static String label(Map<String, String> labels, String value) {
+        return value == null ? null : labels.getOrDefault(value, value);
+    }
+
+    /**
+     * Mot o CSV: boc trong ngoac kep khi can, va chan "cong thuc" (= + - @) vi ma chung chi
+     * do khach nhap tu cong cong khai, mo bang Excel co the bi chay nhu cong thuc.
+     */
+    static String csvCell(String value) {
+        if (value == null) {
+            return "";
+        }
+        String cell = value;
+        if (!cell.isEmpty() && "=+-@\t\r".indexOf(cell.charAt(0)) >= 0) {
+            cell = "'" + cell;
+        }
+        if (cell.contains(",") || cell.contains("\"") || cell.contains("\n") || cell.contains("\r")) {
+            cell = "\"" + cell.replace("\"", "\"\"") + "\"";
+        }
+        return cell;
     }
 
     private static String valueOrUnknown(String value) {
