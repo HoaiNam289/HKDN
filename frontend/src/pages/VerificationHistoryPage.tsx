@@ -3,11 +3,13 @@ import { BookOpen, ChevronLeft, ChevronRight, FileText, Hash, History, RefreshCw
 import Button from '../components/common/Button';
 import PageHeader from '../components/common/PageHeader';
 import StatusBadge from '../components/common/StatusBadge';
+import VerificationFilterBar from '../components/verify/VerificationFilterBar';
 import VerificationSummaryCards from '../components/verify/VerificationSummaryCards';
 import {
   getVerificationHistory,
   getVerificationSummary,
   type VerificationLog,
+  type VerificationLogFilter,
   type VerificationLogPage,
   type VerificationStatus,
   type VerificationSummary,
@@ -51,6 +53,7 @@ const emptyPage: VerificationLogPage = { items: [], total: 0, page: 0, size: PAG
 export default function VerificationHistoryPage() {
   const [data, setData] = useState<VerificationLogPage>(emptyPage);
   const [page, setPage] = useState(0);
+  const [filter, setFilter] = useState<VerificationLogFilter>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [summary, setSummary] = useState<VerificationSummary | null>(null);
@@ -71,13 +74,20 @@ export default function VerificationHistoryPage() {
     setLoading(true);
     setError('');
     try {
-      setData(await getVerificationHistory(page, PAGE_SIZE));
+      setData(await getVerificationHistory(page, PAGE_SIZE, filter));
     } catch {
       setError('Không thể tải lịch sử xác thực. Vui lòng thử lại.');
     } finally {
       setLoading(false);
     }
-  }, [page]);
+  }, [page, filter]);
+
+  const applyFilter = (next: VerificationLogFilter) => {
+    setPage(0);
+    setFilter(next);
+  };
+
+  const filtering = Object.values(filter).some((value) => value !== undefined && value !== '');
 
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void load(); }, [load]);
@@ -112,6 +122,8 @@ export default function VerificationHistoryPage() {
 
         <VerificationSummaryCards summary={summary} loading={summaryLoading} />
 
+        <VerificationFilterBar value={filter} onApply={applyFilter} disabled={loading} />
+
         {error && (
           <div role="status" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             {error}
@@ -121,7 +133,9 @@ export default function VerificationHistoryPage() {
         <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
           <div className="px-6 py-4 border-b border-slate-100 flex items-center gap-2">
             <History className="w-5 h-5 text-blue-600" />
-            <h2 className="font-semibold text-slate-900">Danh sách lượt xác thực</h2>
+            <h2 className="font-semibold text-slate-900">
+              {filtering ? 'Kết quả lọc' : 'Danh sách lượt xác thực'}
+            </h2>
             <span className="text-xs text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">{data.total}</span>
           </div>
 
@@ -144,7 +158,7 @@ export default function VerificationHistoryPage() {
                 ) : data.items.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="px-6 py-10 text-center text-slate-500">
-                      Chưa có lượt xác thực nào.
+                      {filtering ? 'Không có lượt xác thực nào khớp bộ lọc.' : 'Chưa có lượt xác thực nào.'}
                     </td>
                   </tr>
                 ) : (
