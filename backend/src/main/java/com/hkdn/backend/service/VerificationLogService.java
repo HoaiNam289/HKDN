@@ -1,6 +1,7 @@
 package com.hkdn.backend.service;
 
 import com.hkdn.backend.dto.MaterialVerificationResponse;
+import com.hkdn.backend.dto.VerificationLogFilter;
 import com.hkdn.backend.dto.VerificationLogPage;
 import com.hkdn.backend.dto.VerificationLogResponse;
 import com.hkdn.backend.dto.VerificationLogRow;
@@ -8,6 +9,7 @@ import com.hkdn.backend.dto.VerificationResponse;
 import com.hkdn.backend.entity.AuditLog;
 import com.hkdn.backend.repository.AuditLogRepository;
 import com.hkdn.backend.repository.VerificationLogRepository;
+import com.hkdn.backend.repository.VerificationLogSearch;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -28,10 +30,13 @@ public class VerificationLogService {
 
     private final AuditLogRepository auditLogs;
     private final VerificationLogRepository history;
+    private final VerificationLogSearch search;
 
-    public VerificationLogService(AuditLogRepository auditLogs, VerificationLogRepository history) {
+    public VerificationLogService(AuditLogRepository auditLogs, VerificationLogRepository history,
+                                  VerificationLogSearch search) {
         this.auditLogs = auditLogs;
         this.history = history;
+        this.search = search;
     }
 
     /**
@@ -69,6 +74,22 @@ public class VerificationLogService {
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         Page<VerificationLogRow> rows = history.findByAction(ACTION, PageRequest.of(safePage, safeSize));
+        return new VerificationLogPage(
+                rows.map(this::toResponse).getContent(),
+                rows.getTotalElements(),
+                safePage,
+                safeSize);
+    }
+
+    /** Lay lich su xac thuc theo bo loc, moi nhat truoc. Khong loc thi giong list(). */
+    @Transactional(readOnly = true)
+    public VerificationLogPage search(VerificationLogFilter filter, int page, int size) {
+        if (filter == null || filter.isEmpty()) {
+            return list(page, size);
+        }
+        int safePage = Math.max(page, 0);
+        int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        Page<VerificationLogRow> rows = search.search(ACTION, filter, PageRequest.of(safePage, safeSize));
         return new VerificationLogPage(
                 rows.map(this::toResponse).getContent(),
                 rows.getTotalElements(),

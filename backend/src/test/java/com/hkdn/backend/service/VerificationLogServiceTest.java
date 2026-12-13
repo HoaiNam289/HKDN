@@ -8,6 +8,7 @@ import com.hkdn.backend.dto.VerificationResponse;
 import com.hkdn.backend.entity.AuditLog;
 import com.hkdn.backend.repository.AuditLogRepository;
 import com.hkdn.backend.repository.VerificationLogRepository;
+import com.hkdn.backend.repository.VerificationLogSearch;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -33,13 +34,15 @@ class VerificationLogServiceTest {
 
     private AuditLogRepository auditLogs;
     private VerificationLogRepository history;
+    private VerificationLogSearch search;
     private VerificationLogService service;
 
     @BeforeEach
     void setUp() {
         auditLogs = mock(AuditLogRepository.class);
         history = mock(VerificationLogRepository.class);
-        service = new VerificationLogService(auditLogs, history);
+        search = mock(VerificationLogSearch.class);
+        service = new VerificationLogService(auditLogs, history, search);
     }
 
     @Test
