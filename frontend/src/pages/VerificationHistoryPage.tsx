@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BookOpen, ChevronLeft, ChevronRight, FileText, Hash, History, RefreshCw } from 'lucide-react';
+import { BookOpen, ChevronLeft, ChevronRight, Download, FileText, Hash, History, RefreshCw } from 'lucide-react';
 import Button from '../components/common/Button';
 import PageHeader from '../components/common/PageHeader';
 import StatusBadge from '../components/common/StatusBadge';
 import VerificationFilterBar from '../components/verify/VerificationFilterBar';
 import VerificationSummaryCards from '../components/verify/VerificationSummaryCards';
 import {
+  downloadVerificationCsv,
   getVerificationHistory,
   getVerificationSummary,
   type VerificationLog,
@@ -58,6 +59,19 @@ export default function VerificationHistoryPage() {
   const [error, setError] = useState('');
   const [summary, setSummary] = useState<VerificationSummary | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
+
+  const exportCsv = async () => {
+    setExporting(true);
+    setError('');
+    try {
+      await downloadVerificationCsv(filter);
+    } catch {
+      setError('Không thể xuất file CSV. Vui lòng thử lại.');
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const loadSummary = useCallback(async () => {
     setSummaryLoading(true);
@@ -106,6 +120,16 @@ export default function VerificationHistoryPage() {
           title="Lịch sử xác thực"
           description="Các lần tra cứu và xác thực chứng chỉ, học liệu số trên cổng công khai"
           action={
+            <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              icon={<Download className="w-4 h-4" />}
+              onClick={() => void exportCsv()}
+              disabled={exporting || loading || data.total === 0}
+              title="Tải danh sách đang hiển thị (theo bộ lọc, tối đa 5.000 dòng)"
+            >
+              {exporting ? 'Đang xuất...' : 'Xuất CSV'}
+            </Button>
             <Button
               variant="secondary"
               icon={<RefreshCw className="w-4 h-4" />}
@@ -117,6 +141,7 @@ export default function VerificationHistoryPage() {
             >
               Làm mới
             </Button>
+            </div>
           }
         />
 
