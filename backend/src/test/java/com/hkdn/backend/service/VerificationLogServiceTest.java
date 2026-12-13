@@ -28,6 +28,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -209,6 +210,56 @@ class VerificationLogServiceTest {
         assertEquals(0, summary.total());
         assertEquals(0, summary.valid());
         assertEquals(0, summary.byResult().size());
+    }
+
+    @Test
+    void exportCsvWritesHeaderAndVietnameseLabels() {
+        VerificationLogRow row = new VerificationLogRow(UUID.randomUUID(), "CERT-TEST-002",
+                "method=CODE;status=VALID", "127.0.0.1", Instant.parse("2026-12-10T01:02:03Z"));
+        when(search.rows(eq(VerificationLogService.ACTION), any(VerificationLogFilter.class), eq(0), anyInt()))
+                .thenReturn(List.of(row));
+
+        String csv = service.exportCsv(VerificationLogFilter.empty());
+
+        String[] lines = csv.split("\r\n");
+        assertEquals("Thời gian,Chứng chỉ / Học liệu,Cách xác thực,Kết quả,Địa chỉ IP", lines[0]);
+        assertEquals("10/12/2026 08:02:03,CERT-TEST-002,Mã / QR,Hợp lệ,127.0.0.1", lines[1]);
+    }
+
+    @Test
+    void exportCsvLimitsRows() {
+        when(search.rows(any(), any(), anyInt(), anyInt())).thenReturn(List.of());
+
+        service.exportCsv(null);
+
+        verify(search).rows(eq(VerificationLogService.ACTION), eq(VerificationLogFilter.empty()), eq(0),
+                eq(VerificationLogService.MAX_EXPORT_ROWS));
+    }
+
+    @Test
+    void csvCellQuotesSpecialCharacters() {
+        assertEquals("\"Giao trinh, tap 1\"", VerificationLogService.csvCell("Giao trinh, tap 1"));
+        assertEquals("\"noi \"\"dung\"\"\"", VerificationLogService.csvCell("noi \"dung\""));
+        assertEquals("", VerificationLogService.csvCell(null));
+    }
+
+    @Test
+    void csvCellBlocksSpreadsheetFormulas() {
+        assertEquals("'=HYPERLINK(1)", VerificationLogService.csvCell("=HYPERLINK(1)"));
+        assertEquals("'+1", VerificationLogService.csvCell("+1"));
+        assertEquals("'@SUM(A1)", VerificationLogService.csvCell("@SUM(A1)"));
+        assertEquals("CERT-1", VerificationLogService.csvCell("CERT-1"));
+    }
+
+    @Test
+    void exportCsvKeepsUnknownValuesAndEmptyCells() {
+        VerificationLogRow row = new VerificationLogRow(UUID.randomUUID(), null, "status=SOMETHING_NEW", null,
+                Instant.parse("2026-12-10T01:02:03Z"));
+        when(search.rows(any(), any(), anyInt(), anyInt())).thenReturn(List.of(row));
+
+        String[] lines = service.exportCsv(VerificationLogFilter.empty()).split("\r\n");
+
+        assertEquals("10/12/2026 08:02:03,,,SOMETHING_NEW,", lines[1]);
     }
 
     private AuditLog captureSaved() {
