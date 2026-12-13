@@ -3,11 +3,14 @@ import { BookOpen, ChevronLeft, ChevronRight, FileText, Hash, History, RefreshCw
 import Button from '../components/common/Button';
 import PageHeader from '../components/common/PageHeader';
 import StatusBadge from '../components/common/StatusBadge';
+import VerificationSummaryCards from '../components/verify/VerificationSummaryCards';
 import {
   getVerificationHistory,
+  getVerificationSummary,
   type VerificationLog,
   type VerificationLogPage,
   type VerificationStatus,
+  type VerificationSummary,
 } from '../services/verification';
 
 type BadgeStatus = 'success' | 'warning' | 'danger' | 'info' | 'default';
@@ -50,6 +53,19 @@ export default function VerificationHistoryPage() {
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [summary, setSummary] = useState<VerificationSummary | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(true);
+
+  const loadSummary = useCallback(async () => {
+    setSummaryLoading(true);
+    try {
+      setSummary(await getVerificationSummary());
+    } catch {
+      // Thong ke loi thi van hien bang lich su; the hien so cu (hoac 0).
+    } finally {
+      setSummaryLoading(false);
+    }
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -66,6 +82,9 @@ export default function VerificationHistoryPage() {
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void load(); }, [load]);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { void loadSummary(); }, [loadSummary]);
+
   const totalPages = Math.max(1, Math.ceil(data.total / PAGE_SIZE));
   const from = data.total === 0 ? 0 : page * PAGE_SIZE + 1;
   const to = Math.min((page + 1) * PAGE_SIZE, data.total);
@@ -80,13 +99,18 @@ export default function VerificationHistoryPage() {
             <Button
               variant="secondary"
               icon={<RefreshCw className="w-4 h-4" />}
-              onClick={() => void load()}
+              onClick={() => {
+                void load();
+                void loadSummary();
+              }}
               disabled={loading}
             >
               Làm mới
             </Button>
           }
         />
+
+        <VerificationSummaryCards summary={summary} loading={summaryLoading} />
 
         {error && (
           <div role="status" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
