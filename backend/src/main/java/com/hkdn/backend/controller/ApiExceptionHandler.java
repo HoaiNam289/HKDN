@@ -12,6 +12,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
+    @ExceptionHandler(EmailDeliveryUnavailableException.class) ResponseEntity<Map<String,Object>> emailUnavailable(EmailDeliveryUnavailableException e){return body(HttpStatus.SERVICE_UNAVAILABLE,e.getMessage());}
     @ExceptionHandler(ResourceNotFoundException.class) ResponseEntity<Map<String,Object>> notFound(ResourceNotFoundException e){return body(HttpStatus.NOT_FOUND,e.getMessage());}
     @ExceptionHandler(ConflictException.class) ResponseEntity<Map<String,Object>> conflict(ConflictException e){return body(HttpStatus.CONFLICT,e.getMessage());}
     @ExceptionHandler(DataIntegrityViolationException.class) ResponseEntity<Map<String,Object>> integrity(){return body(HttpStatus.CONFLICT,"The submitted data conflicts with an existing record");}

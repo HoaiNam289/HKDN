@@ -15,6 +15,9 @@ Backend đã có migration, phân quyền, JWT, quản lý phiên bản học li
 ## Chức năng chính
 
 - Xác thực tài khoản và phân quyền theo `ADMIN`, `ISSUER`, `STUDENT`.
+- Khôi phục mật khẩu qua email SMTP với token ngẫu nhiên, băm SHA-256, hết hạn và chỉ dùng một lần.
+- Cập nhật hồ sơ cá nhân và đổi mật khẩu cho cả Admin, Issuer và Student.
+- Trang chủ hiển thị thống kê công khai từ Backend; trạng thái Backend ở footer được kiểm tra qua health API.
 - Quản lý chứng chỉ: tạo, phát hành, xem chi tiết, tải PDF, sinh QR và thu hồi.
 - Xác thực công khai bằng mã chứng chỉ hoặc file PDF.
 - Quản lý học liệu và phiên bản file, bao gồm upload, download, archive, approve/reject và resubmit.
@@ -56,6 +59,7 @@ Backend đã có migration, phân quyền, JWT, quản lý phiên bản học li
 | Backend API | http://localhost:8080 |
 | Health check | http://localhost:8080/api/health |
 | API public verification | `/api/public/verify` |
+| API public stats | `/api/public/stats` |
 
 Frontend đã cấu hình Vite proxy `/api` tới backend ở cổng `8080`.
 
@@ -71,6 +75,12 @@ Các giá trị nhạy cảm không được commit vào Git. Backend đọc c�
 | `JWT_SECRET` | Khóa ký JWT, tối thiểu 32 bytes | Có |
 | `BOOTSTRAP_ADMIN_ENABLED` | Bật tạo Admin trong profile `dev` | Không |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Thông tin Admin bootstrap | Khi bật bootstrap |
+| `SMTP_HOST` / `SMTP_PORT` | Máy chủ và cổng SMTP | Khi bật reset mật khẩu |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | Tài khoản SMTP | Theo cấu hình SMTP |
+| `SMTP_AUTH` / `SMTP_STARTTLS` | Bật xác thực và STARTTLS | Không, mặc định `true` |
+| `MAIL_FROM` | Địa chỉ gửi email reset | Khi bật reset mật khẩu |
+| `FRONTEND_URL` | URL frontend để tạo liên kết reset | Không, mặc định `http://localhost:5173` |
+| `PASSWORD_RESET_TOKEN_TTL` | Thời hạn token dạng ISO-8601 | Không, mặc định `PT30M` |
 | `EDUCERTIFY_PRIVATE_KEY_BASE64` | Private key RSA ở dạng Base64 | Không |
 | `EDUCERTIFY_PUBLIC_KEY_BASE64` | Public key RSA ở dạng Base64 | Không |
 | `BLOCKCHAIN_ENABLED` | Bật tích hợp Blockchain | Không |
@@ -78,6 +88,8 @@ Các giá trị nhạy cảm không được commit vào Git. Backend đọc c�
 | `BLOCKCHAIN_CONTRACT_ADDRESS` | Địa chỉ smart contract | Khi bật Blockchain |
 
 Flyway tự chạy các migration trong `backend/src/main/resources/db/migration` khi backend khởi động. Không cần import schema thủ công.
+
+Reset mật khẩu cần cấu hình SMTP thật. Khi thiếu `SMTP_HOST` hoặc `MAIL_FROM`, API trả lỗi dịch vụ chưa sẵn sàng và frontend không báo giả rằng email đã được gửi. Khi đã cấu hình, sử dụng `POST /api/auth/password-reset/request` và `POST /api/auth/password-reset/confirm`.
 
 ## Các lệnh tham khảo
 
@@ -104,7 +116,8 @@ npm run test:e2e
 
 ## API chính
 
-- `/api/auth` — đăng nhập, đăng ký, thông tin tài khoản hiện tại và đổi mật khẩu.
+- `/api/auth` — đăng nhập, đăng ký, hồ sơ cá nhân, đổi mật khẩu và khôi phục mật khẩu qua email.
+- `/api/public/stats` — thống kê tổng hợp công khai, không trả dữ liệu cá nhân.
 - `/api/certificates` — quản lý, phát hành, thu hồi và tải chứng chỉ.
 - `/api/public/verify` — xác thực chứng chỉ không cần đăng nhập.
 - `/api/materials` — học liệu, upload file và quản lý phiên bản.

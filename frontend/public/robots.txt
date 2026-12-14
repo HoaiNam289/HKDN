@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /dashboard
+Disallow: /issuer
+Disallow: /student
+Disallow: /profile
+Disallow: /materials
+Disallow: /my-materials
+Disallow: /forgot-password
+Disallow: /reset-password

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ShieldCheck,
@@ -14,8 +14,33 @@ import {
   Globe,
   Zap,
 } from 'lucide-react';
+import { getPublicStats, type PublicStats } from '../../services/publicStats';
 
 const HomePage: React.FC = () => {
+  const [stats, setStats] = useState<PublicStats | null>(null);
+  const [statsLoading, setStatsLoading] = useState(true);
+  const [statsError, setStatsError] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    getPublicStats()
+      .then((data) => {
+        if (active) {
+          setStats(data);
+          setStatsError(false);
+        }
+      })
+      .catch(() => {
+        if (active) setStatsError(true);
+      })
+      .finally(() => {
+        if (active) setStatsLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  const formatStat = (value: number | undefined) => statsLoading ? '—' : value === undefined ? '—' : value.toLocaleString('vi-VN');
+
   return (
     <div className="font-sans">
       {/* ===== HERO SECTION ===== */}
@@ -66,17 +91,20 @@ const HomePage: React.FC = () => {
 
             <div className="mt-16 grid grid-cols-2 sm:grid-cols-4 gap-6 sm:gap-8">
               {[
-                { label: 'Chứng chỉ đã cấp', value: '1,247+' },
-                { label: 'Lượt xác thực', value: '5,890+' },
-                { label: 'Học liệu số', value: '856+' },
-                { label: 'Người dùng', value: '3,400+' },
+                { label: 'Chứng chỉ đã cấp', value: stats?.certificates },
+                { label: 'Lượt xác thực', value: stats?.verifications },
+                { label: 'Học liệu số', value: stats?.materials },
+                { label: 'Người dùng', value: stats?.users },
               ].map((stat) => (
-                <div key={stat.label} className="text-center">
-                  <div className="text-2xl sm:text-3xl font-bold text-white">{stat.value}</div>
+                <div key={stat.label} className="text-center" aria-live="polite">
+                  <div className="text-2xl sm:text-3xl font-bold text-white">{formatStat(stat.value)}</div>
                   <div className="text-xs sm:text-sm text-blue-200 mt-1">{stat.label}</div>
                 </div>
               ))}
             </div>
+            <p className="mt-5 text-xs text-blue-100" role={statsError ? 'status' : undefined}>
+              {statsError ? 'Số liệu hiện chưa sẵn sàng.' : statsLoading ? 'Đang tải số liệu trực tiếp…' : 'Số liệu trực tiếp từ hệ thống'}
+            </p>
           </div>
         </div>
 

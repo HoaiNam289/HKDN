@@ -19,6 +19,7 @@ const adminDashboard: NavItem = {
 const issuerDashboard: NavItem = {
   name: 'Không gian Issuer', href: '/issuer/dashboard', icon: FileCheck, role: 'ISSUER', exact: true,
 };
+const profileItem: NavItem = { name: 'Thông tin cá nhân', href: '/profile', icon: User };
 
 const portalItems: NavItem[] = [
   { name: 'Trang chủ', href: '/home', icon: Home, exact: true },
@@ -34,7 +35,7 @@ const portalItems: NavItem[] = [
 ];
 
 const accountItems: NavItem[] = [
-  { name: 'Thông tin cá nhân', href: '/student/profile', icon: User, role: 'STUDENT' },
+  profileItem,
   studentDashboard,
   issuerDashboard,
   adminDashboard,

@@ -322,7 +322,7 @@ export const VerifyPage: React.FC = () => {
                     }}
                     error={codeError}
                   />
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-600">
                     Mã chứng chỉ được in trên văn bằng hoặc cung cấp qua email xác nhận.
                   </p>
                 </div>
@@ -338,16 +338,6 @@ export const VerifyPage: React.FC = () => {
                     Xác thực
                   </Button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCertCodeInput('CERT-2024-001');
-                      setCodeError('');
-                    }}
-                    className="text-xs text-blue-600 hover:underline cursor-pointer"
-                  >
-                    Dùng mã mẫu: CERT-2024-001
-                  </button>
                 </div>
               </form>
             )}
@@ -383,7 +373,7 @@ export const VerifyPage: React.FC = () => {
                       <p className="text-base font-semibold text-slate-800">
                         Chọn file PDF để xác thực
                       </p>
-                      <p className="text-xs text-slate-400 mt-1">
+                      <p className="text-xs text-slate-600 mt-1">
                         Hỗ trợ file PDF chứng chỉ số có nhúng chữ ký số điện tử
                       </p>
                     </div>
@@ -449,7 +439,7 @@ export const VerifyPage: React.FC = () => {
         {activeTab !== 'material' && (
         <section className="space-y-4" aria-label="Khu vực kết quả xác thực" aria-live="polite">
           <div className="flex items-center justify-between px-1">
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-600">
               Kết quả xác thực
             </h2>
             {result && hasCertificate && (
@@ -494,7 +484,7 @@ export const VerifyPage: React.FC = () => {
               <p className="text-sm font-medium text-slate-600">
                 Nhập mã chứng chỉ hoặc upload tài liệu để bắt đầu xác thực
               </p>
-              <p className="text-xs text-slate-500 inline-flex items-center gap-1">
+              <p className="text-xs text-slate-600 inline-flex items-center gap-1">
                 <Sparkles className="w-3 h-3" />
                 Kết quả được kiểm tra bằng chữ ký số RSA-2048 và mã băm SHA-256
               </p>
@@ -561,7 +551,7 @@ export const VerifyPage: React.FC = () => {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                       <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
-                        <div className="flex items-center gap-1.5 text-xs text-slate-500 mb-1">
+                        <div className="flex items-center gap-1.5 text-xs text-slate-600 mb-1">
                           <Hash className="w-3.5 h-3.5 text-slate-400" />
                           <span>Mã chứng chỉ</span>
                         </div>
@@ -592,7 +582,7 @@ export const VerifyPage: React.FC = () => {
                       </div>
 
                       <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
-                        <div className="flex items-center gap-1.5 text-xs text-slate-500 mb-1">
+                        <div className="flex items-center gap-1.5 text-xs text-slate-600 mb-1">
                           <User className="w-3.5 h-3.5 text-slate-400" />
                           <span>Người nhận</span>
                         </div>
@@ -600,7 +590,7 @@ export const VerifyPage: React.FC = () => {
                       </div>
 
                       <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
-                        <div className="flex items-center gap-1.5 text-xs text-slate-500 mb-1">
+                        <div className="flex items-center gap-1.5 text-xs text-slate-600 mb-1">
                           <Building className="w-3.5 h-3.5 text-slate-400" />
                           <span>Đơn vị cấp phát</span>
                         </div>
@@ -608,7 +598,7 @@ export const VerifyPage: React.FC = () => {
                       </div>
 
                       <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
-                        <div className="flex items-center gap-1.5 text-xs text-slate-500 mb-1">
+                        <div className="flex items-center gap-1.5 text-xs text-slate-600 mb-1">
                           <Calendar className="w-3.5 h-3.5 text-slate-400" />
                           <span>Thời hạn hiệu lực</span>
                         </div>
@@ -635,17 +625,17 @@ export const VerifyPage: React.FC = () => {
 
                     <div className="space-y-2.5 text-xs sm:text-sm">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between py-1.5 border-b border-slate-50 gap-1">
-                        <span className="text-slate-500">Mã băm tài liệu (SHA-256):</span>
+                        <span className="text-slate-600">Mã băm tài liệu (SHA-256):</span>
                         <StatusBadge status={verificationPending ? 'default' : result.hashValid ? 'success' : 'danger'}>
                           {verificationPending ? 'Chưa kiểm tra' : result.hashValid ? 'Khớp với bản gốc' : 'Không khớp'}
                         </StatusBadge>
                       </div>
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between py-1.5 border-b border-slate-50 gap-1">
-                        <span className="text-slate-500">Thuật toán:</span>
+                        <span className="text-slate-600">Thuật toán:</span>
                         <span className="font-semibold text-slate-800">RSA-2048 / SHA-256</span>
                       </div>
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between py-1.5 gap-1">
-                          <span className="text-slate-500 inline-flex items-center gap-1">
+                          <span className="text-slate-600 inline-flex items-center gap-1">
                           <Clock className="w-3.5 h-3.5" /> {verificationPending ? 'Thời điểm tạo:' : 'Thời điểm phát hành:'}
                         </span>
                         <span className="font-medium text-slate-800 font-mono text-xs">
@@ -654,7 +644,7 @@ export const VerifyPage: React.FC = () => {
                       </div>
                       {showTechnical && result.contentHash && (
                         <div className="flex flex-col gap-1 pt-2">
-                          <span className="text-slate-500">Mã băm lưu khi phát hành:</span>
+                          <span className="text-slate-600">Mã băm lưu khi phát hành:</span>
                           <span className="font-mono text-[11px] text-slate-600 bg-slate-50 px-2 py-1 rounded border border-slate-200 break-all">
                             {result.contentHash}
                           </span>
@@ -683,7 +673,7 @@ export const VerifyPage: React.FC = () => {
                       )}
                     </div>
                     {result.blockchainStatus && (
-                      <p className="text-xs sm:text-sm text-slate-500">
+                      <p className="text-xs sm:text-sm text-slate-600">
                         {BLOCKCHAIN_VIEW[result.blockchainStatus].detail}
                       </p>
                     )}
@@ -705,7 +695,7 @@ export const VerifyPage: React.FC = () => {
                       </div>
                     ) : (
                       !result.blockchainStatus && (
-                        <p className="text-xs sm:text-sm text-slate-500">
+                        <p className="text-xs sm:text-sm text-slate-600">
                           Chứng chỉ chưa được ghi lên Blockchain.
                         </p>
                       )
@@ -720,12 +710,12 @@ export const VerifyPage: React.FC = () => {
       </main>
 
       {/* 4. FOOTER */}
-      <footer className="w-full bg-white border-t border-slate-200/80 py-6 text-center text-xs text-slate-500">
+      <footer className="w-full bg-white border-t border-slate-200/80 py-6 text-center text-xs text-slate-600">
         <div className="max-w-6xl mx-auto px-4">
           <p>
             EduCertify — Hệ thống Xác thực Chứng chỉ và Học liệu số © 2024
           </p>
-          <p className="mt-1 text-[11px] text-slate-400">
+          <p className="mt-1 text-[11px] text-slate-600">
             Ứng dụng công nghệ chữ ký số PKI và Hợp đồng thông minh trên nền tảng Blockchain
           </p>
         </div>

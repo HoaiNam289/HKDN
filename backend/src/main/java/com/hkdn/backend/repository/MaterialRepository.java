@@ -9,6 +9,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface MaterialRepository extends JpaRepository<Material, UUID> {
+    long countByStatusAndReviewStatus(MaterialStatus status, MaterialReviewStatus reviewStatus);
+
     @Query("""
             select m from Material m
             left join m.subjectEntity subject

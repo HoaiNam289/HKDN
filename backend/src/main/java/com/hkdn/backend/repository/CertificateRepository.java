@@ -29,6 +29,8 @@ public interface CertificateRepository extends JpaRepository<Certificate, UUID> 
 
     Page<Certificate> findByIssuedById(UUID issuedById, Pageable pageable);
 
+    long countByStatus(CertificateStatus status);
+
     @Query("""
             SELECT c FROM Certificate c
             WHERE (:status IS NULL OR c.status = :status)

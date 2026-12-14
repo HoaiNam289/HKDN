@@ -15,6 +15,9 @@ import java.util.UUID;
 /** Doc lich su xac thuc chung chi tu bang audit_logs (chi doc, ghi dung AuditLogRepository). */
 public interface VerificationLogRepository extends Repository<AuditLog, UUID> {
 
+    @Query("select count(a) from AuditLog a where a.action = :action")
+    long countByAction(@Param("action") String action);
+
     @Query(value = """
             select new com.hkdn.backend.dto.VerificationLogRow(a.id, a.entityId, a.details, a.ipAddress, a.createdAt)
             from AuditLog a

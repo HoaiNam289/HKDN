@@ -16,6 +16,9 @@ import UsersPage from './pages/UsersPage'
 import VerifyPage from './pages/VerifyPage'
 import VerificationHistoryPage from './pages/VerificationHistoryPage'
 import RegisterPage from './pages/RegisterPage'
+import ForgotPasswordPage from './pages/ForgotPasswordPage'
+import ResetPasswordPage from './pages/ResetPasswordPage'
+import TermsPage from './pages/TermsPage'
 import { AuthProvider } from './auth/AuthContext'
 import { RequireAuth, RequireRole } from './auth/RouteGuards'
 
@@ -35,6 +38,8 @@ function App() {
         {/* ========== Trang đăng nhập ========== */}
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
 
         {/* ========== Trang xác thực công khai (giữ nguyên) ========== */}
         <Route path="/verify" element={<VerifyPage />} />
@@ -42,6 +47,16 @@ function App() {
         {/* ========== Trang chủ người dùng (công khai) ========== */}
         <Route element={<UserLayout />}>
           <Route path="/home" element={<HomePage />} />
+          <Route path="/terms" element={<TermsPage />} />
+        </Route>
+
+        {/* Hồ sơ cá nhân dùng chung cho mọi vai trò; role không nằm trong payload cập nhật. */}
+        <Route element={<RequireAuth />}>
+          <Route element={<RequireRole roles={['STUDENT', 'ISSUER', 'ADMIN']} />}>
+            <Route path="/profile" element={<UserLayout />}>
+              <Route index element={<UserProfile />} />
+            </Route>
+          </Route>
         </Route>
 
         {/* ========== Thư viện & Chi tiết học liệu (mọi vai trò đã đăng nhập) ========== */}

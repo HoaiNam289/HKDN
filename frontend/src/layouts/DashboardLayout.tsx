@@ -220,6 +220,16 @@ export const DashboardLayout: React.FC = () => {
               </div>
             </div>
 
+            <Link
+              to="/profile"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-sm font-medium text-slate-600 hover:text-blue-700 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 transition-all cursor-pointer"
+              title="Mở hồ sơ cá nhân"
+              aria-label="Hồ sơ cá nhân"
+            >
+              <User className="w-4 h-4" />
+              <span className="hidden md:inline">Hồ sơ</span>
+            </Link>
+
             {/* Logout Button (UI only, no token clearing) */}
             <button
               type="button"
