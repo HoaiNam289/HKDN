@@ -1,13 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BookOpen, ChevronLeft, ChevronRight, FileText, Hash, History, RefreshCw } from 'lucide-react';
+import { BookOpen, ChevronLeft, ChevronRight, Download, FileText, Hash, History, RefreshCw } from 'lucide-react';
 import Button from '../components/common/Button';
 import PageHeader from '../components/common/PageHeader';
 import StatusBadge from '../components/common/StatusBadge';
+import VerificationFilterBar from '../components/verify/VerificationFilterBar';
+import VerificationSummaryCards from '../components/verify/VerificationSummaryCards';
 import {
+  downloadVerificationCsv,
   getVerificationHistory,
+  getVerificationSummary,
   type VerificationLog,
+  type VerificationLogFilter,
   type VerificationLogPage,
   type VerificationStatus,
+  type VerificationSummary,
 } from '../services/verification';
 
 type BadgeStatus = 'success' | 'warning' | 'danger' | 'info' | 'default';
@@ -48,23 +54,60 @@ const emptyPage: VerificationLogPage = { items: [], total: 0, page: 0, size: PAG
 export default function VerificationHistoryPage() {
   const [data, setData] = useState<VerificationLogPage>(emptyPage);
   const [page, setPage] = useState(0);
+  const [filter, setFilter] = useState<VerificationLogFilter>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [summary, setSummary] = useState<VerificationSummary | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
+
+  const exportCsv = async () => {
+    setExporting(true);
+    setError('');
+    try {
+      await downloadVerificationCsv(filter);
+    } catch {
+      setError('Không thể xuất file CSV. Vui lòng thử lại.');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const loadSummary = useCallback(async () => {
+    setSummaryLoading(true);
+    try {
+      setSummary(await getVerificationSummary());
+    } catch {
+      // Thong ke loi thi van hien bang lich su; the hien so cu (hoac 0).
+    } finally {
+      setSummaryLoading(false);
+    }
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      setData(await getVerificationHistory(page, PAGE_SIZE));
+      setData(await getVerificationHistory(page, PAGE_SIZE, filter));
     } catch {
       setError('Không thể tải lịch sử xác thực. Vui lòng thử lại.');
     } finally {
       setLoading(false);
     }
-  }, [page]);
+  }, [page, filter]);
+
+  const applyFilter = (next: VerificationLogFilter) => {
+    setPage(0);
+    setFilter(next);
+  };
+
+  const filtering = Object.values(filter).some((value) => value !== undefined && value !== '');
 
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void load(); }, [load]);
+
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { void loadSummary(); }, [loadSummary]);
 
   const totalPages = Math.max(1, Math.ceil(data.total / PAGE_SIZE));
   const from = data.total === 0 ? 0 : page * PAGE_SIZE + 1;
@@ -77,16 +120,34 @@ export default function VerificationHistoryPage() {
           title="Lịch sử xác thực"
           description="Các lần tra cứu và xác thực chứng chỉ, học liệu số trên cổng công khai"
           action={
+            <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              icon={<Download className="w-4 h-4" />}
+              onClick={() => void exportCsv()}
+              disabled={exporting || loading || data.total === 0}
+              title="Tải danh sách đang hiển thị (theo bộ lọc, tối đa 5.000 dòng)"
+            >
+              {exporting ? 'Đang xuất...' : 'Xuất CSV'}
+            </Button>
             <Button
               variant="secondary"
               icon={<RefreshCw className="w-4 h-4" />}
-              onClick={() => void load()}
+              onClick={() => {
+                void load();
+                void loadSummary();
+              }}
               disabled={loading}
             >
               Làm mới
             </Button>
+            </div>
           }
         />
+
+        <VerificationSummaryCards summary={summary} loading={summaryLoading} />
+
+        <VerificationFilterBar value={filter} onApply={applyFilter} disabled={loading} />
 
         {error && (
           <div role="status" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -97,7 +158,9 @@ export default function VerificationHistoryPage() {
         <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
           <div className="px-6 py-4 border-b border-slate-100 flex items-center gap-2">
             <History className="w-5 h-5 text-blue-600" />
-            <h2 className="font-semibold text-slate-900">Danh sách lượt xác thực</h2>
+            <h2 className="font-semibold text-slate-900">
+              {filtering ? 'Kết quả lọc' : 'Danh sách lượt xác thực'}
+            </h2>
             <span className="text-xs text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">{data.total}</span>
           </div>
 
@@ -120,7 +183,7 @@ export default function VerificationHistoryPage() {
                 ) : data.items.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="px-6 py-10 text-center text-slate-500">
-                      Chưa có lượt xác thực nào.
+                      {filtering ? 'Không có lượt xác thực nào khớp bộ lọc.' : 'Chưa có lượt xác thực nào.'}
                     </td>
                   </tr>
                 ) : (

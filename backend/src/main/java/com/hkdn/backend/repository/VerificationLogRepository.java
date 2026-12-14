@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /** Doc lich su xac thuc chung chi tu bang audit_logs (chi doc, ghi dung AuditLogRepository). */
@@ -21,4 +23,11 @@ public interface VerificationLogRepository extends Repository<AuditLog, UUID> {
             """,
             countQuery = "select count(a) from AuditLog a where a.action = :action")
     Page<VerificationLogRow> findByAction(@Param("action") String action, Pageable pageable);
+
+    /** So luot theo tung chuoi details (vd "method=CODE;status=VALID"); moi dong la [details, count]. */
+    @Query("select a.details, count(a) from AuditLog a where a.action = :action group by a.details")
+    List<Object[]> countByDetails(@Param("action") String action);
+
+    @Query("select count(a) from AuditLog a where a.action = :action and a.createdAt >= :since")
+    long countSince(@Param("action") String action, @Param("since") Instant since);
 }

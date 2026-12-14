@@ -99,15 +99,62 @@ export const verifyMaterial = async (file: File): Promise<MaterialVerificationRe
   return data;
 };
 
-/** Lich su xac thuc (chi Admin va Can bo dao tao). */
+/** Bo loc lich su xac thuc; de trong = khong loc. Ngay dang yyyy-MM-dd. */
+export interface VerificationLogFilter {
+  method?: 'CODE' | 'PDF' | 'MATERIAL' | '';
+  result?: string;
+  q?: string;
+  from?: string;
+  to?: string;
+}
+
+/** Thong ke luot xac thuc (khop voi VerificationSummary.java). */
+export interface VerificationSummary {
+  total: number;
+  today: number;
+  last7Days: number;
+  valid: number;
+  byResult: Record<string, number>;
+  byMethod: Record<string, number>;
+}
+
+/** Bo cac truong rong de khong gui len URL. */
+const filterParams = (filter: VerificationLogFilter = {}) =>
+  Object.fromEntries(Object.entries(filter).filter(([, value]) => value !== undefined && value !== ''));
+
+/** Lich su xac thuc (chi Admin va Can bo dao tao), co the loc. */
 export const getVerificationHistory = async (
   page = 0,
   size = 20,
+  filter: VerificationLogFilter = {},
 ): Promise<VerificationLogPage> => {
   const { data } = await api.get<VerificationLogPage>('/issuer/verifications', {
-    params: { page, size },
+    params: { page, size, ...filterParams(filter) },
   });
   return data;
+};
+
+/** Thong ke so luot xac thuc cho cac the tren dau trang lich su. */
+export const getVerificationSummary = async (): Promise<VerificationSummary> => {
+  const { data } = await api.get<VerificationSummary>('/issuer/verifications/summary');
+  return data;
+};
+
+/** Tai file CSV lich su xac thuc (cung bo loc voi bang) va luu ve may. */
+export const downloadVerificationCsv = async (filter: VerificationLogFilter = {}): Promise<void> => {
+  const { data } = await api.get<Blob>('/issuer/verifications/export', {
+    params: filterParams(filter),
+    responseType: 'blob',
+    timeout: 60000,
+  });
+  const url = URL.createObjectURL(data);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `lich-su-xac-thuc-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 };
 
 /**
