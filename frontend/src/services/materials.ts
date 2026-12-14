@@ -1,4 +1,5 @@
 import api from './api'
+import { materialService } from './materialService'
 import type { ApiPage } from './certificates'
 
 export type MaterialStatus = 'ACTIVE' | 'ARCHIVED'
@@ -48,9 +49,27 @@ export const listMaterials = async (params: {
   status?: MaterialStatus
   page?: number
   size?: number
-} = {}) => {
-  const { data } = await api.get<ApiPage<ApiMaterial>>('/materials', { params })
+  sort?: string[]
+} = {}, signal?: AbortSignal) => {
+  const { data } = await api.get<ApiPage<ApiMaterial>>('/materials', {
+    params,
+    paramsSerializer: { indexes: null },
+    signal,
+  })
   return data
+}
+
+export async function listStudentLibrary(signal: AbortSignal): Promise<ApiMaterial[]> {
+  const materials: ApiMaterial[] = []
+  let page = 0
+  let totalPages: number
+  do {
+    const result = await materialService.getLibrary({ page, size: 100 }, signal)
+    materials.push(...result.content)
+    totalPages = result.totalPages
+    page += 1
+  } while (page < totalPages)
+  return materials
 }
 
 export const createMaterial = async (payload: {

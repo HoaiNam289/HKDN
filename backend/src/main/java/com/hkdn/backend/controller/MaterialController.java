@@ -1,6 +1,7 @@
 package com.hkdn.backend.controller;
 
 import com.hkdn.backend.dto.MaterialCreateRequest;
+import com.hkdn.backend.dto.MaterialDetailResponse;
 import com.hkdn.backend.dto.MaterialResponse;
 import com.hkdn.backend.dto.MaterialUpdateRequest;
 import com.hkdn.backend.dto.MaterialVersionResponse;
@@ -12,6 +13,8 @@ import jakarta.validation.Valid;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -86,17 +89,45 @@ public class MaterialController {
     @PreAuthorize("isAuthenticated()")
     public Page<MaterialResponse> list(
             @RequestParam(required = false) String q,
+            @RequestParam(required = false) UUID subjectId,
+            @RequestParam(required = false) UUID materialTypeId,
             @RequestParam(required = false) MaterialReviewStatus reviewStatus,
             @RequestParam(required = false) MaterialStatus status,
             Pageable pageable,
             @AuthenticationPrincipal Jwt jwt
     ) {
-        return service.list(q, reviewStatus, status, actorId(jwt), roles(jwt), pageable);
+        return service.list(q, subjectId, materialTypeId, reviewStatus, status, actorId(jwt), roles(jwt), pageable);
+    }
+
+    @GetMapping("/library")
+    @PreAuthorize("isAuthenticated()")
+    public Page<MaterialResponse> library(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) UUID subjectId,
+            @RequestParam(required = false) UUID materialTypeId,
+            @PageableDefault(sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return service.list(q, subjectId, materialTypeId, MaterialReviewStatus.APPROVED,
+                MaterialStatus.ACTIVE, actorId(jwt), roles(jwt), pageable);
+    }
+
+    @GetMapping("/my")
+    @PreAuthorize("hasAnyRole('ADMIN','ISSUER')")
+    public Page<MaterialResponse> myMaterials(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) UUID subjectId,
+            @RequestParam(required = false) UUID materialTypeId,
+            @RequestParam(required = false) MaterialReviewStatus reviewStatus,
+            @PageableDefault(sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return service.listOwned(q, subjectId, materialTypeId, reviewStatus, actorId(jwt), pageable);
     }
 
     @GetMapping("/{id}")
     @PreAuthorize("isAuthenticated()")
-    public MaterialResponse get(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+    public MaterialDetailResponse get(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
         return service.get(id, actorId(jwt), roles(jwt));
     }
 
@@ -130,7 +161,16 @@ public class MaterialController {
     @GetMapping("/versions/{versionId}/download")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ByteArrayResource> download(@PathVariable UUID versionId, @AuthenticationPrincipal Jwt jwt) {
-        var f = service.download(versionId, actorId(jwt), roles(jwt));
+        return attachment(service.download(versionId, actorId(jwt), roles(jwt)));
+    }
+
+    @GetMapping("/{id}/download")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ByteArrayResource> downloadLatest(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        return attachment(service.downloadLatest(id, actorId(jwt), roles(jwt)));
+    }
+
+    private ResponseEntity<ByteArrayResource> attachment(MaterialService.ResourceFile f) {
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(

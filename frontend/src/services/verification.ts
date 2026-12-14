@@ -6,6 +6,7 @@ export type VerificationStatus =
   | 'UNVERIFIED'
   | 'REVOKED'
   | 'PENDING'
+  | 'EXPIRED'
   | 'NOT_FOUND'
   | 'INVALID';
 
@@ -29,11 +30,40 @@ export interface VerificationResult {
   blockchainStatus: BlockchainStatus | null;
 }
 
+/** Ket qua xac thuc file hoc lieu (khop voi MaterialVerificationResponse.java). */
+export type MaterialVerificationStatus =
+  | 'VALID'
+  | 'UNVERIFIED'
+  | 'UNSIGNED'
+  | 'PENDING'
+  | 'ARCHIVED'
+  | 'NOT_FOUND'
+  | 'INVALID';
+
+export interface MaterialVerificationResult {
+  status: MaterialVerificationStatus;
+  signatureValid: boolean;
+  /** File la phien ban moi nhat cua hoc lieu. */
+  latestVersion: boolean;
+  title: string | null;
+  author: string | null;
+  subject: string | null;
+  versionNumber: number | null;
+  currentVersion: number | null;
+  fileName: string | null;
+  /** Nguoi duyet va ky so phien ban nay. */
+  signedBy: string | null;
+  signedAt: string | null;
+  contentHash: string | null;
+  message: string;
+}
+
 export interface VerificationLog {
   id: string;
+  /** Ma chung chi, hoac ten hoc lieu khi method = MATERIAL. */
   certificateCode: string | null;
-  method: 'CODE' | 'PDF' | null;
-  result: VerificationStatus | null;
+  method: 'CODE' | 'PDF' | 'MATERIAL' | null;
+  result: VerificationStatus | MaterialVerificationStatus | null;
   ipAddress: string | null;
   verifiedAt: string;
 }
@@ -58,6 +88,14 @@ export const verifyByPdf = async (file: File): Promise<VerificationResult> => {
   const form = new FormData();
   form.append('file', file);
   const { data } = await api.post<VerificationResult>('/public/verify/pdf', form);
+  return data;
+};
+
+/** Xac thuc file hoc lieu so (cong khai, khong can dang nhap). */
+export const verifyMaterial = async (file: File): Promise<MaterialVerificationResult> => {
+  const form = new FormData();
+  form.append('file', file);
+  const { data } = await api.post<MaterialVerificationResult>('/public/verify/material', form);
   return data;
 };
 

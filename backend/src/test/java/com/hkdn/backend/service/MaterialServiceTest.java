@@ -3,6 +3,7 @@ package com.hkdn.backend.service;
 import com.hkdn.backend.entity.Material;
 import com.hkdn.backend.entity.MaterialReviewStatus;
 import com.hkdn.backend.entity.MaterialStatus;
+import com.hkdn.backend.entity.MaterialVersion;
 import com.hkdn.backend.entity.User;
 import com.hkdn.backend.exception.BusinessException;
 import com.hkdn.backend.repository.MaterialRepository;
@@ -131,16 +132,38 @@ class MaterialServiceTest {
     }
 
     @Test
+    void materialDetailShowsStudentsOnlyTheLatestVersionAndOwnersTheHistory() {
+        UUID id = UUID.randomUUID();
+        Material approved = material(id);
+        approved.setReviewStatus(MaterialReviewStatus.APPROVED);
+        MaterialVersion first = new MaterialVersion();
+        first.setMaterial(approved);
+        first.setVersionNumber(1);
+        MaterialVersion latest = new MaterialVersion();
+        latest.setMaterial(approved);
+        latest.setVersionNumber(2);
+        when(materials.findById(id)).thenReturn(Optional.of(approved));
+        when(versions.findFirstByMaterialIdOrderByVersionNumberDesc(id)).thenReturn(Optional.of(latest));
+        when(versions.findByMaterialIdOrderByVersionNumberDesc(id)).thenReturn(List.of(latest, first));
+
+        var student = service.get(id, UUID.randomUUID(), Set.of("STUDENT"));
+        assertEquals(2, student.latestVersion().versionNumber());
+        assertEquals(List.of(student.latestVersion()), student.versions());
+        var issuer = service.get(id, ownerId, Set.of("ISSUER"));
+        assertEquals(List.of(2, 1), issuer.versions().stream().map(v -> v.versionNumber()).toList());
+    }
+
+    @Test
     void studentListUsesApprovedActiveMaterialsAcrossOwners() {
         Material approved = material(UUID.randomUUID());
         approved.setReviewStatus(MaterialReviewStatus.APPROVED);
-        when(materials.search(anyString(), isNull(), eq(MaterialReviewStatus.APPROVED), eq(MaterialStatus.ACTIVE), any(Pageable.class)))
+        when(materials.search(anyString(), isNull(), isNull(), isNull(), eq(MaterialReviewStatus.APPROVED), eq(MaterialStatus.ACTIVE), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(approved)));
 
-        var page = service.list(null, null, null, UUID.randomUUID(), Set.of("STUDENT"), Pageable.unpaged());
+        var page = service.list(null, null, null, null, null, UUID.randomUUID(), Set.of("STUDENT"), Pageable.unpaged());
 
         assertEquals(1, page.getTotalElements());
-        verify(materials).search("", null, MaterialReviewStatus.APPROVED, MaterialStatus.ACTIVE, Pageable.unpaged());
+        verify(materials).search("", null, null, null, MaterialReviewStatus.APPROVED, MaterialStatus.ACTIVE, Pageable.unpaged());
     }
 
     private Material material(UUID id) throws RuntimeException {
