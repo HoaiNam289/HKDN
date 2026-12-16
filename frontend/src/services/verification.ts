@@ -181,3 +181,19 @@ export const getCertificateQrByCode = async (
     throw error;
   }
 };
+
+/** Khoa ky so cong khai cua he thong (khop voi SigningKeyResponse.java). */
+export interface SigningKeyInfo {
+  configured: boolean;
+  keyId: string;
+  algorithm: string;
+  keySize: number | null;
+  fingerprint: string | null;
+  publicKeyPem: string | null;
+}
+
+/** Lay thong tin khoa ky so cong khai (khong can dang nhap). */
+export const getSigningKey = async (): Promise<SigningKeyInfo> => {
+  const { data } = await api.get<SigningKeyInfo>('/public/signing-key');
+  return data;
+};

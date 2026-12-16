@@ -43,6 +43,7 @@ const formatFileSize = (bytes: number): string => {
 import { Loader2, AlertTriangle, XCircle, Clock } from 'lucide-react';
 import QrScanner from '../components/verify/QrScanner';
 import MaterialVerifyPanel from '../components/verify/MaterialVerifyPanel';
+import SigningKeyInfo from '../components/verify/SigningKeyInfo';
 import {
   verifyByCode,
   verifyByPdf,
@@ -642,6 +643,7 @@ export const VerifyPage: React.FC = () => {
                           {formatDateTime(result.issuedAt)}
                         </span>
                       </div>
+                      <SigningKeyInfo />
                       {showTechnical && result.contentHash && (
                         <div className="flex flex-col gap-1 pt-2">
                           <span className="text-slate-600">Mã băm lưu khi phát hành:</span>
