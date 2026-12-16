@@ -174,6 +174,9 @@ public class MaterialService {
     public MaterialResponse update(UUID id, MaterialUpdateRequest request, UUID actorId, boolean isAdmin) {
         Material m = find(id);
         ensureOwnerOrAdmin(m, actorId, isAdmin);
+        if (m.getStatus() == MaterialStatus.ARCHIVED) {
+            throw new BusinessException("Không thể chỉnh sửa học liệu đã bị ẩn");
+        }
         applyMetadata(
                 m,
                 request.title(),
@@ -183,6 +186,12 @@ public class MaterialService {
                 request.subjectId(),
                 request.materialTypeId()
         );
+        if (!isAdmin && m.getReviewStatus() == MaterialReviewStatus.REJECTED) {
+            m.setReviewStatus(MaterialReviewStatus.PENDING);
+            m.setReviewedBy(null);
+            m.setReviewedAt(null);
+            m.setRejectReason(null);
+        }
         return toResponse(materials.save(m));
     }
 
@@ -190,8 +199,17 @@ public class MaterialService {
     public MaterialVersionResponse upload(UUID id, MultipartFile file, UUID actorId, boolean isAdmin) {
         Material m = find(id);
         ensureOwnerOrAdmin(m, actorId, isAdmin);
+        if (m.getStatus() == MaterialStatus.ARCHIVED) {
+            throw new BusinessException("Không thể đăng phiên bản mới cho học liệu đã bị ẩn");
+        }
         User actor = users.findWithRolesById(actorId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản người tải lên"));
+        if (!isAdmin && m.getReviewStatus() == MaterialReviewStatus.REJECTED) {
+            m.setReviewStatus(MaterialReviewStatus.PENDING);
+            m.setReviewedBy(null);
+            m.setReviewedAt(null);
+            m.setRejectReason(null);
+        }
         MaterialVersion saved = storeVersion(m, file, actor);
         return MaterialVersionResponse.from(saved);
     }

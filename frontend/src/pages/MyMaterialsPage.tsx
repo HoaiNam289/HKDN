@@ -5,7 +5,9 @@ import {
   BookOpen,
   CheckCircle2,
   Download,
+  Edit,
   Eye,
+  FilePlus2,
   FileText,
   FileUp,
   Layers,
@@ -30,6 +32,10 @@ import Button from '../components/common/Button';
 import Input from '../components/common/Input';
 import PageHeader from '../components/common/PageHeader';
 import StatusBadge from '../components/common/StatusBadge';
+import {
+  MaterialEditModal,
+  MaterialUploadVersionModal,
+} from '../components/materials/MaterialEditAndVersionModals';
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 
@@ -121,6 +127,10 @@ export const MyMaterialsPage: React.FC = () => {
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+  const [editingMaterial, setEditingMaterial] =
+    useState<MaterialResponse | null>(null);
+  const [versionMaterial, setVersionMaterial] =
+    useState<MaterialResponse | null>(null);
 
   // Upload form states
   const [title, setTitle] = useState('');
@@ -504,6 +514,22 @@ export const MyMaterialsPage: React.FC = () => {
                               <Button
                                 variant="ghost"
                                 size="sm"
+                                icon={<Edit className="w-4 h-4" />}
+                                onClick={() => setEditingMaterial(item)}
+                              >
+                                Sửa
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                icon={<FilePlus2 className="w-4 h-4 text-blue-600" />}
+                                onClick={() => setVersionMaterial(item)}
+                              >
+                                Phiên bản mới
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
                                 icon={
                                   <Trash2 className="w-4 h-4 text-red-500" />
                                 }
@@ -809,6 +835,36 @@ export const MyMaterialsPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      <MaterialEditModal
+        material={editingMaterial}
+        subjects={subjects}
+        materialTypes={materialTypes}
+        onClose={() => setEditingMaterial(null)}
+        onSaved={(updated) => {
+          setEditingMaterial(null);
+          setListMessage({
+            type: 'success',
+            text: `Đã cập nhật học liệu "${updated.title}".`,
+          });
+          setLoadingList(true);
+          void loadMyList();
+        }}
+      />
+
+      <MaterialUploadVersionModal
+        material={versionMaterial}
+        onClose={() => setVersionMaterial(null)}
+        onUploaded={(ver) => {
+          setVersionMaterial(null);
+          setListMessage({
+            type: 'success',
+            text: `Đã tải lên phiên bản mới v${ver.versionNumber} (${ver.originalFilename}).`,
+          });
+          setLoadingList(true);
+          void loadMyList();
+        }}
+      />
     </div>
   );
 };

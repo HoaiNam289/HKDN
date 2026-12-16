@@ -64,6 +64,14 @@ export interface UploadMaterialPayload {
   file: File;
 }
 
+export interface UpdateMaterialPayload {
+  title: string;
+  author?: string;
+  description?: string;
+  subjectId?: string;
+  materialTypeId?: string;
+}
+
 export interface MaterialFilterParams {
   q?: string;
   subjectId?: string;
@@ -175,6 +183,36 @@ export const materialService = {
 
   async archive(id: string): Promise<void> {
     await api.post(`/materials/${id}/archive`);
+  },
+
+  async update(
+    id: string,
+    payload: UpdateMaterialPayload
+  ): Promise<MaterialResponse> {
+    const response = await api.patch<MaterialResponse>(
+      `/materials/${id}`,
+      payload
+    );
+    return response.data;
+  },
+
+  async uploadVersion(
+    id: string,
+    file: File
+  ): Promise<MaterialVersionResponse> {
+    const formData = new FormData();
+    formData.append('file', file);
+    const response = await api.post<MaterialVersionResponse>(
+      `/materials/${id}/versions`,
+      formData,
+      {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+        timeout: 30000,
+      }
+    );
+    return response.data;
   },
 
   async getDetail(id: string): Promise<MaterialDetailResponse> {

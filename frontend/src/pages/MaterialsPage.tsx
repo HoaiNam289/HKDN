@@ -5,8 +5,10 @@ import {
   BookOpen,
   CheckCircle2,
   Download,
+  Edit,
   Eye,
   FileCheck,
+  FilePlus2,
   Layers,
   Search,
   XCircle,
@@ -28,6 +30,10 @@ import Modal from '../components/common/Modal';
 import PageHeader from '../components/common/PageHeader';
 import StatusBadge from '../components/common/StatusBadge';
 import CategoryManagementTab from '../components/materials/CategoryManagementTab';
+import {
+  MaterialEditModal,
+  MaterialUploadVersionModal,
+} from '../components/materials/MaterialEditAndVersionModals';
 
 const formatDate = (dateStr?: string | null): string => {
   if (!dateStr) return '—';
@@ -122,6 +128,10 @@ export const MaterialsPage: React.FC = () => {
   const [rejectReason, setRejectReason] = useState('');
   const [rejectError, setRejectError] = useState('');
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+  const [editingMaterial, setEditingMaterial] =
+    useState<MaterialResponse | null>(null);
+  const [versionMaterial, setVersionMaterial] =
+    useState<MaterialResponse | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -577,17 +587,37 @@ export const MaterialsPage: React.FC = () => {
                                   </Button>
                                 )}
                               {item.status === 'ACTIVE' && (
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  disabled={actionLoadingId === item.id}
-                                  icon={
-                                    <Archive className="w-4 h-4 text-red-500" />
-                                  }
-                                  onClick={() => void handleArchive(item)}
-                                >
-                                  Ẩn
-                                </Button>
+                                <>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    icon={<Edit className="w-4 h-4" />}
+                                    onClick={() => setEditingMaterial(item)}
+                                  >
+                                    Sửa
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    icon={
+                                      <FilePlus2 className="w-4 h-4 text-blue-600" />
+                                    }
+                                    onClick={() => setVersionMaterial(item)}
+                                  >
+                                    Phiên bản mới
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    disabled={actionLoadingId === item.id}
+                                    icon={
+                                      <Archive className="w-4 h-4 text-red-500" />
+                                    }
+                                    onClick={() => void handleArchive(item)}
+                                  >
+                                    Ẩn
+                                  </Button>
+                                </>
                               )}
                             </div>
                           </td>
@@ -688,6 +718,36 @@ export const MaterialsPage: React.FC = () => {
           </form>
         )}
       </Modal>
+
+      <MaterialEditModal
+        material={editingMaterial}
+        subjects={subjects}
+        materialTypes={materialTypes}
+        onClose={() => setEditingMaterial(null)}
+        onSaved={(updated) => {
+          setEditingMaterial(null);
+          setMessage({
+            type: 'success',
+            text: `Đã cập nhật học liệu "${updated.title}".`,
+          });
+          setLoading(true);
+          void loadMaterials();
+        }}
+      />
+
+      <MaterialUploadVersionModal
+        material={versionMaterial}
+        onClose={() => setVersionMaterial(null)}
+        onUploaded={(ver) => {
+          setVersionMaterial(null);
+          setMessage({
+            type: 'success',
+            text: `Đã tải lên phiên bản mới v${ver.versionNumber} (${ver.originalFilename}).`,
+          });
+          setLoading(true);
+          void loadMaterials();
+        }}
+      />
     </div>
   );
 };
