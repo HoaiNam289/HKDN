@@ -68,6 +68,8 @@ export interface MaterialFilterParams {
   q?: string;
   subjectId?: string;
   materialTypeId?: string;
+  reviewStatus?: MaterialReviewStatus | '';
+  status?: MaterialStatus | '';
   page?: number;
   size?: number;
 }
@@ -121,6 +123,58 @@ export const materialService = {
       },
     });
     return response.data;
+  },
+
+  async listAll(
+    params?: MaterialFilterParams
+  ): Promise<MaterialPageResponse> {
+    const response = await api.get<MaterialPageResponse>('/materials', {
+      params: {
+        q: params?.q?.trim() || undefined,
+        subjectId: params?.subjectId || undefined,
+        materialTypeId: params?.materialTypeId || undefined,
+        reviewStatus: params?.reviewStatus || undefined,
+        status: params?.status || undefined,
+        page: params?.page ?? 0,
+        size: params?.size ?? 10,
+      },
+    });
+    return response.data;
+  },
+
+  async listMine(
+    params?: MaterialFilterParams
+  ): Promise<MaterialPageResponse> {
+    const response = await api.get<MaterialPageResponse>('/materials/my', {
+      params: {
+        q: params?.q?.trim() || undefined,
+        subjectId: params?.subjectId || undefined,
+        materialTypeId: params?.materialTypeId || undefined,
+        reviewStatus: params?.reviewStatus || undefined,
+        page: params?.page ?? 0,
+        size: params?.size ?? 10,
+      },
+    });
+    return response.data;
+  },
+
+  async approve(id: string): Promise<MaterialResponse> {
+    const response = await api.post<MaterialResponse>(
+      `/materials/${id}/approve`
+    );
+    return response.data;
+  },
+
+  async reject(id: string, reason: string): Promise<MaterialResponse> {
+    const response = await api.post<MaterialResponse>(
+      `/materials/${id}/reject`,
+      { reason }
+    );
+    return response.data;
+  },
+
+  async archive(id: string): Promise<void> {
+    await api.post(`/materials/${id}/archive`);
   },
 
   async getDetail(id: string): Promise<MaterialDetailResponse> {

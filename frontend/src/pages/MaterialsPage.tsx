@@ -1,273 +1,316 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
-  Upload,
-  Search,
-  Eye,
-  FileText,
-  Sparkles,
+  Archive,
   BookOpen,
-  Calendar,
-  User as UserIcon,
-  HardDrive,
-  FileUp,
-  X,
-  FileCheck,
   CheckCircle2,
-  Clock,
-  AlertCircle,
+  Download,
+  Eye,
+  FileCheck,
+  Layers,
+  Search,
+  XCircle,
 } from 'lucide-react';
-import type { Material, MaterialVersion } from '../types/types';
-import { mockMaterials } from '../data/mockMaterials';
+import {
+  categoryService,
+  type CategoryItem,
+} from '../services/categoryService';
+import {
+  materialService,
+  type MaterialPageResponse,
+  type MaterialResponse,
+  type MaterialReviewStatus,
+  type MaterialStatus,
+} from '../services/materialService';
 import Button from '../components/common/Button';
 import Input from '../components/common/Input';
 import Modal from '../components/common/Modal';
-import StatusBadge from '../components/common/StatusBadge';
 import PageHeader from '../components/common/PageHeader';
+import StatusBadge from '../components/common/StatusBadge';
 import CategoryManagementTab from '../components/materials/CategoryManagementTab';
 
-const SUBJECT_OPTIONS = [
-  'Tất cả',
-  'Lập trình Web',
-  'Cơ sở dữ liệu',
-  'Mạng máy tính',
-  'Trí tuệ nhân tạo',
-  'An toàn thông tin',
-  'Toán rời rạc',
-  'Kỹ thuật Blockchain',
-  'Kiến trúc phần mềm',
-  'Cấu trúc dữ liệu',
-  'Kinh tế đại cương',
-  'Phát triển ứng dụng di động',
-];
-
-/**
- * Format bytes into human-readable format (KB, MB, GB)
- */
-const formatFileSize = (bytes: number): string => {
-  if (!bytes || bytes <= 0) return '0 B';
-  const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(2))} ${sizes[i]}`;
-};
-
-/**
- * Format date string to Vietnamese date format (DD/MM/YYYY)
- */
-const formatDate = (dateStr: string): string => {
+const formatDate = (dateStr?: string | null): string => {
   if (!dateStr) return '—';
   try {
-    const d = new Date(dateStr);
-    if (isNaN(d.getTime())) return dateStr;
     return new Intl.DateTimeFormat('vi-VN', {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
-    }).format(d);
+    }).format(new Date(dateStr));
   } catch {
     return dateStr;
   }
 };
 
-/**
- * Render signature status badge according to requirements
- */
-const renderSignatureBadge = (status: Material['signatureStatus']) => {
-  switch (status) {
-    case 'signed':
+const extractErrorMessage = (error: unknown, fallback: string): string => {
+  const err = error as {
+    response?: {
+      data?: {
+        error?: string;
+        fields?: Record<string, string>;
+      };
+    };
+  };
+  const fields = err?.response?.data?.fields;
+  if (fields) {
+    const first = Object.values(fields)[0];
+    if (first) return first;
+  }
+  return err?.response?.data?.error || fallback;
+};
+
+const renderReviewBadge = (reviewStatus: MaterialReviewStatus) => {
+  switch (reviewStatus) {
+    case 'APPROVED':
       return (
         <StatusBadge status="success" dot>
-          Đã ký
+          Đã duyệt
         </StatusBadge>
       );
-    case 'unsigned':
-      return (
-        <StatusBadge status="warning" dot>
-          Chưa ký
-        </StatusBadge>
-      );
-    case 'invalid':
+    case 'REJECTED':
       return (
         <StatusBadge status="danger" dot>
-          Không hợp lệ
+          Bị từ chối
         </StatusBadge>
       );
     default:
-      return <StatusBadge status="default">Chưa xác định</StatusBadge>;
+      return (
+        <StatusBadge status="warning" dot>
+          Chờ duyệt
+        </StatusBadge>
+      );
   }
 };
 
 export const MaterialsPage: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'materials' | 'categories'>('materials');
+  const navigate = useNavigate();
+  const [activeTab, setActiveTab] = useState<'materials' | 'categories'>(
+    'materials'
+  );
 
-  // Materials state (seeded from mockMaterials)
-  const [materials, setMaterials] = useState<Material[]>(mockMaterials);
-
-  // Filter states
+  // Filters
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedSubject, setSelectedSubject] = useState('Tất cả');
+  const [subjectId, setSubjectId] = useState('');
+  const [materialTypeId, setMaterialTypeId] = useState('');
+  const [reviewFilter, setReviewFilter] = useState<MaterialReviewStatus | ''>('');
+  const [statusFilter, setStatusFilter] = useState<MaterialStatus | ''>('');
 
-  // Modal states
-  const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
-  const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
-  const [selectedMaterial, setSelectedMaterial] = useState<Material | null>(null);
+  // Categories for filters
+  const [subjects, setSubjects] = useState<CategoryItem[]>([]);
+  const [materialTypes, setMaterialTypes] = useState<CategoryItem[]>([]);
 
-  // Upload Form State
-  const [uploadTitle, setUploadTitle] = useState('');
-  const [uploadSubject, setUploadSubject] = useState(SUBJECT_OPTIONS[1]);
-  const [uploadDescription, setUploadDescription] = useState('');
-  const [uploadedFile, setUploadedFile] = useState<File | null>(null);
-  const [uploadError, setUploadError] = useState('');
-  const [isDragging, setIsDragging] = useState(false);
+  // Data page
+  const [page, setPage] = useState<MaterialPageResponse>({
+    content: [],
+    number: 0,
+    size: 10,
+    totalElements: 0,
+    totalPages: 0,
+    first: true,
+    last: true,
+  });
+  const [loading, setLoading] = useState(true);
+  const [message, setMessage] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  // Reject Modal
+  const [rejectTarget, setRejectTarget] = useState<MaterialResponse | null>(
+    null
+  );
+  const [rejectReason, setRejectReason] = useState('');
+  const [rejectError, setRejectError] = useState('');
+  const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
-  // Filtered materials
-  const filteredMaterials = useMemo(() => {
-    return materials.filter((material) => {
-      const query = searchQuery.trim().toLowerCase();
-      const matchesSearch =
-        !query ||
-        material.title.toLowerCase().includes(query) ||
-        material.subject.toLowerCase().includes(query) ||
-        material.fileName.toLowerCase().includes(query);
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      categoryService.listActive('subjects'),
+      categoryService.listActive('material-types'),
+    ])
+      .then(([subs, types]) => {
+        if (!active) return;
+        setSubjects(subs);
+        setMaterialTypes(types);
+      })
+      .catch(() => {
+        // Bỏ qua nếu chưa có danh mục
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
-      const matchesSubject =
-        selectedSubject === 'Tất cả' || material.subject === selectedSubject;
+  const loadMaterials = useCallback(async () => {
+    try {
+      const data = await materialService.listAll({
+        q: searchQuery,
+        subjectId,
+        materialTypeId,
+        reviewStatus: reviewFilter,
+        status: statusFilter,
+        page: page.number,
+        size: page.size,
+      });
+      setPage(data);
+    } catch (err) {
+      setMessage({
+        type: 'error',
+        text: extractErrorMessage(err, 'Không thể tải danh sách học liệu.'),
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [
+    materialTypeId,
+    page.number,
+    page.size,
+    reviewFilter,
+    searchQuery,
+    statusFilter,
+    subjectId,
+  ]);
 
-      return matchesSearch && matchesSubject;
-    });
-  }, [materials, searchQuery, selectedSubject]);
+  useEffect(() => {
+    if (activeTab !== 'materials') return;
+    let active = true;
+    materialService
+      .listAll({
+        q: searchQuery,
+        subjectId,
+        materialTypeId,
+        reviewStatus: reviewFilter,
+        status: statusFilter,
+        page: page.number,
+        size: page.size,
+      })
+      .then((data) => {
+        if (active) setPage(data);
+      })
+      .catch((err) => {
+        if (active) {
+          setMessage({
+            type: 'error',
+            text: extractErrorMessage(err, 'Không thể tải danh sách học liệu.'),
+          });
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [
+    activeTab,
+    materialTypeId,
+    page.number,
+    page.size,
+    reviewFilter,
+    searchQuery,
+    statusFilter,
+    subjectId,
+  ]);
 
-  // Open Detail Modal
-  const handleOpenDetail = (material: Material) => {
-    setSelectedMaterial(material);
-    setIsDetailModalOpen(true);
-  };
-
-  // Close Upload Modal and reset form
-  const handleCloseUploadModal = () => {
-    setIsUploadModalOpen(false);
-    setUploadTitle('');
-    setUploadSubject(SUBJECT_OPTIONS[1]);
-    setUploadDescription('');
-    setUploadedFile(null);
-    setUploadError('');
-    setIsDragging(false);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
+  const handleApprove = async (item: MaterialResponse) => {
+    setActionLoadingId(item.id);
+    try {
+      await materialService.approve(item.id);
+      setMessage({
+        type: 'success',
+        text: `Đã duyệt học liệu "${item.title}".`,
+      });
+      setLoading(true);
+      await loadMaterials();
+    } catch (err) {
+      setMessage({
+        type: 'error',
+        text: extractErrorMessage(err, 'Không thể duyệt học liệu.'),
+      });
+    } finally {
+      setActionLoadingId(null);
     }
   };
 
-  // Handle file selection from input
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setUploadedFile(file);
-      setUploadError('');
-      // Auto-populate title if empty
-      if (!uploadTitle.trim()) {
-        const nameWithoutExt = file.name.replace(/\.[^/.]+$/, '');
-        setUploadTitle(nameWithoutExt);
-      }
-    }
-  };
-
-  // Drag and Drop handlers
-  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+  const handleRejectSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    e.stopPropagation();
-    setIsDragging(true);
-  };
-
-  const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragging(false);
-  };
-
-  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragging(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file) {
-      setUploadedFile(file);
-      setUploadError('');
-      if (!uploadTitle.trim()) {
-        const nameWithoutExt = file.name.replace(/\.[^/.]+$/, '');
-        setUploadTitle(nameWithoutExt);
-      }
-    }
-  };
-
-  // Submit Upload Form (simulated: add to local state and close)
-  const handleSubmitUpload = (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!uploadTitle.trim()) {
-      setUploadError('Vui lòng nhập tên tài liệu');
+    if (!rejectTarget) return;
+    if (!rejectReason.trim()) {
+      setRejectError('Vui lòng nhập lý do từ chối.');
       return;
     }
-
-    if (!uploadedFile) {
-      setUploadError('Vui lòng chọn file tài liệu cần upload');
-      return;
+    setActionLoadingId(rejectTarget.id);
+    try {
+      await materialService.reject(rejectTarget.id, rejectReason.trim());
+      setMessage({
+        type: 'success',
+        text: `Đã từ chối học liệu "${rejectTarget.title}".`,
+      });
+      setRejectTarget(null);
+      setRejectReason('');
+      setRejectError('');
+      setLoading(true);
+      await loadMaterials();
+    } catch (err) {
+      setRejectError(extractErrorMessage(err, 'Không thể từ chối học liệu.'));
+    } finally {
+      setActionLoadingId(null);
     }
+  };
 
-    const todayStr = new Date().toISOString().split('T')[0];
-    const newVersion: MaterialVersion = {
-      version: 'v1.0.0',
-      uploadDate: todayStr,
-      uploaderName: 'Quản trị viên EduCertify',
-      fileSize: uploadedFile.size,
-      signatureStatus: 'unsigned',
-    };
+  const handleArchive = async (item: MaterialResponse) => {
+    if (!window.confirm(`Xác nhận ẩn học liệu "${item.title}"?`)) return;
+    setActionLoadingId(item.id);
+    try {
+      await materialService.archive(item.id);
+      setMessage({
+        type: 'success',
+        text: `Đã ẩn học liệu "${item.title}".`,
+      });
+      setLoading(true);
+      await loadMaterials();
+    } catch (err) {
+      setMessage({
+        type: 'error',
+        text: extractErrorMessage(err, 'Không thể ẩn học liệu.'),
+      });
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
 
-    const newMaterial: Material = {
-      id: `mat-${Date.now()}`,
-      title: uploadTitle.trim(),
-      subject: uploadSubject,
-      fileName: uploadedFile.name,
-      fileSize: uploadedFile.size,
-      uploadDate: todayStr,
-      uploaderName: 'Quản trị viên EduCertify',
-      version: 'v1.0.0',
-      versions: [newVersion],
-      signatureStatus: 'unsigned',
-      description: uploadDescription.trim() || undefined,
-    };
-
-    setMaterials((prev) => [newMaterial, ...prev]);
-    handleCloseUploadModal();
+  const handleDownload = async (item: MaterialResponse) => {
+    if (!item.latestVersion) return;
+    try {
+      await materialService.downloadLatest(
+        item.id,
+        item.latestVersion.originalFilename
+      );
+    } catch {
+      setMessage({
+        type: 'error',
+        text: `Không thể tải xuống "${item.title}".`,
+      });
+    }
   };
 
   return (
     <div className="w-full min-h-screen bg-[#F8FAFC] p-4 sm:p-6 lg:p-8 font-sans">
       <div className="max-w-7xl mx-auto space-y-6">
-        {/* Page Header */}
         <PageHeader
           title="Quản lý Học liệu số"
-          description="Upload, quản lý và xác thực tài liệu học tập"
-          action={
-            activeTab === 'materials' ? (
-              <Button
-                variant="primary"
-                size="md"
-                icon={<Upload className="w-4 h-4" />}
-                onClick={() => setIsUploadModalOpen(true)}
-              >
-                Upload tài liệu
-              </Button>
-            ) : undefined
-          }
+          description="Kiểm duyệt, quản lý học liệu và danh mục môn học / loại học liệu"
         />
 
         {/* Tab Switcher */}
         <div className="flex border-b border-slate-200 gap-6">
           <button
             type="button"
-            onClick={() => setActiveTab('materials')}
+            onClick={() => {
+              setLoading(true);
+              setActiveTab('materials');
+            }}
             className={`pb-3 text-sm font-semibold border-b-2 transition-colors ${
               activeTab === 'materials'
                 ? 'border-blue-600 text-blue-600'
@@ -293,526 +336,356 @@ export const MaterialsPage: React.FC = () => {
           <CategoryManagementTab />
         ) : (
           <>
+            {message && (
+              <div
+                role="status"
+                className={`rounded-xl border px-4 py-3 text-sm ${
+                  message.type === 'success'
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                    : 'border-red-200 bg-red-50 text-red-700'
+                }`}
+              >
+                {message.text}
+              </div>
+            )}
 
-        {/* Filters and Search Bar Row */}
-        <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
-            <div className="flex-1 max-w-md">
-              <Input
-                placeholder="Tìm kiếm tài liệu..."
-                icon={<Search className="w-4 h-4 text-slate-400" />}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              {/* Subject Select Dropdown */}
-              <div className="relative min-w-[200px]">
-                <label htmlFor="subject-filter" className="sr-only">
-                  Lọc theo môn học
-                </label>
-                <select
-                  id="subject-filter"
-                  value={selectedSubject}
-                  onChange={(e) => setSelectedSubject(e.target.value)}
-                  className="w-full appearance-none rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 pr-8 text-sm text-slate-700 outline-none transition-all duration-200 focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 cursor-pointer"
-                >
-                  {SUBJECT_OPTIONS.map((sub) => (
-                    <option key={sub} value={sub}>
-                      {sub === 'Tất cả' ? 'Tất cả môn học' : sub}
-                    </option>
-                  ))}
-                </select>
-                <div className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">
-                  <BookOpen className="w-4 h-4" />
-                </div>
+            {/* Filters */}
+            <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs flex flex-col lg:flex-row gap-3">
+              <div className="flex-1">
+                <Input
+                  placeholder="Tìm kiếm theo tiêu đề, tác giả, môn học..."
+                  icon={<Search className="w-4 h-4 text-slate-400" />}
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setLoading(true);
+                    setSearchQuery(e.target.value);
+                    setPage((prev) => ({ ...prev, number: 0 }));
+                  }}
+                />
               </div>
 
-              {/* Dữ liệu minh họa Badge */}
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200/80">
-                <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-                (Dữ liệu minh họa)
-              </span>
+              <div className="flex flex-wrap gap-2">
+                <div className="relative">
+                  <BookOpen className="w-4 h-4 text-slate-400 pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" />
+                  <select
+                    value={subjectId}
+                    onChange={(e) => {
+                      setLoading(true);
+                      setSubjectId(e.target.value);
+                      setPage((prev) => ({ ...prev, number: 0 }));
+                    }}
+                    className="pl-9 pr-7 py-2.5 rounded-lg border border-slate-300 bg-white text-sm text-slate-700 outline-none focus:border-blue-600"
+                  >
+                    <option value="">Tất cả môn học</option>
+                    {subjects.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="relative">
+                  <Layers className="w-4 h-4 text-slate-400 pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" />
+                  <select
+                    value={materialTypeId}
+                    onChange={(e) => {
+                      setLoading(true);
+                      setMaterialTypeId(e.target.value);
+                      setPage((prev) => ({ ...prev, number: 0 }));
+                    }}
+                    className="pl-9 pr-7 py-2.5 rounded-lg border border-slate-300 bg-white text-sm text-slate-700 outline-none focus:border-blue-600"
+                  >
+                    <option value="">Tất cả loại</option>
+                    {materialTypes.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <select
+                  value={reviewFilter}
+                  onChange={(e) => {
+                    setLoading(true);
+                    setReviewFilter(e.target.value as MaterialReviewStatus | '');
+                    setPage((prev) => ({ ...prev, number: 0 }));
+                  }}
+                  className="px-3 py-2.5 rounded-lg border border-slate-300 bg-white text-sm text-slate-700 outline-none focus:border-blue-600"
+                >
+                  <option value="">Tất cả trạng thái duyệt</option>
+                  <option value="PENDING">Chờ duyệt</option>
+                  <option value="APPROVED">Đã duyệt</option>
+                  <option value="REJECTED">Bị từ chối</option>
+                </select>
+
+                <select
+                  value={statusFilter}
+                  onChange={(e) => {
+                    setLoading(true);
+                    setStatusFilter(e.target.value as MaterialStatus | '');
+                    setPage((prev) => ({ ...prev, number: 0 }));
+                  }}
+                  className="px-3 py-2.5 rounded-lg border border-slate-300 bg-white text-sm text-slate-700 outline-none focus:border-blue-600"
+                >
+                  <option value="">Tất cả hiển thị</option>
+                  <option value="ACTIVE">Đang hiển thị</option>
+                  <option value="ARCHIVED">Đã ẩn</option>
+                </select>
+              </div>
             </div>
-          </div>
-        </div>
 
-        {/* Materials Table Card */}
-        <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-          <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <FileCheck className="w-5 h-5 text-blue-600" />
-              <h2 className="text-base font-semibold text-slate-900">
-                Danh sách Học liệu số
-              </h2>
-              <span className="text-xs text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full font-medium ml-1">
-                {filteredMaterials.length} tài liệu
-              </span>
-            </div>
-            <span className="text-xs text-slate-400 hidden sm:inline">
-              Cập nhật gần nhất: Hệ thống EduCertify
-            </span>
-          </div>
+            {/* Materials Table */}
+            <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+              <div className="px-6 py-4 border-b border-slate-100 flex items-center gap-2">
+                <FileCheck className="w-5 h-5 text-blue-600" />
+                <h2 className="font-semibold text-slate-900">
+                  Danh sách học liệu
+                </h2>
+                <span className="text-xs text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
+                  {page.totalElements}
+                </span>
+              </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-slate-600">
-              <thead className="bg-slate-50 text-xs font-semibold text-slate-700 border-b border-slate-200 uppercase tracking-wider">
-                <tr>
-                  <th scope="col" className="px-6 py-3.5">
-                    Tên tài liệu
-                  </th>
-                  <th scope="col" className="px-6 py-3.5">
-                    Môn học
-                  </th>
-                  <th scope="col" className="px-6 py-3.5">
-                    Tên file
-                  </th>
-                  <th scope="col" className="px-6 py-3.5">
-                    Dung lượng
-                  </th>
-                  <th scope="col" className="px-6 py-3.5 text-center">
-                    Phiên bản
-                  </th>
-                  <th scope="col" className="px-6 py-3.5 text-center">
-                    Chữ ký số
-                  </th>
-                  <th scope="col" className="px-6 py-3.5 text-right">
-                    Hành động
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredMaterials.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="px-6 py-12 text-center text-slate-500">
-                      <div className="flex flex-col items-center justify-center gap-2">
-                        <FileText className="w-10 h-10 text-slate-300 stroke-[1.5]" />
-                        <p className="font-medium text-slate-700">
-                          Không tìm thấy tài liệu nào
-                        </p>
-                        <p className="text-xs text-slate-400">
-                          Thử thay đổi từ khóa tìm kiếm hoặc bộ lọc môn học
-                        </p>
-                      </div>
-                    </td>
-                  </tr>
-                ) : (
-                  filteredMaterials.map((material) => (
-                    <tr
-                      key={material.id}
-                      className="hover:bg-slate-50/80 transition-colors"
-                    >
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100">
-                            <FileText className="w-4 h-4" />
-                          </div>
-                          <div className="min-w-0">
-                            <p
-                              className="font-medium text-slate-900 truncate max-w-xs sm:max-w-sm md:max-w-md"
-                              title={material.title}
-                            >
-                              {material.title}
-                            </p>
-                            <p className="text-xs text-slate-400 mt-0.5">
-                              Đăng bởi {material.uploaderName} • {formatDate(material.uploadDate)}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-slate-100 text-slate-700">
-                          {material.subject}
-                        </span>
-                      </td>
-
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <span
-                          className="font-mono text-xs text-slate-600 bg-slate-50 px-2.5 py-1 rounded border border-slate-200 inline-block max-w-[180px] truncate"
-                          title={material.fileName}
-                        >
-                          {material.fileName}
-                        </span>
-                      </td>
-
-                      <td className="px-6 py-4 whitespace-nowrap font-medium text-slate-700">
-                        {formatFileSize(material.fileSize)}
-                      </td>
-
-                      <td className="px-6 py-4 whitespace-nowrap text-center">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                          {material.version}
-                        </span>
-                      </td>
-
-                      <td className="px-6 py-4 whitespace-nowrap text-center">
-                        {renderSignatureBadge(material.signatureStatus)}
-                      </td>
-
-                      <td className="px-6 py-4 whitespace-nowrap text-right">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          icon={<Eye className="w-4 h-4" />}
-                          onClick={() => handleOpenDetail(material)}
-                          className="text-blue-600 hover:text-blue-700 hover:bg-blue-50"
-                        >
-                          Chi tiết
-                        </Button>
-                      </td>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-slate-50 text-xs font-semibold text-slate-600">
+                    <tr>
+                      <th className="px-6 py-3">Tiêu đề & Tác giả</th>
+                      <th className="px-6 py-3">Môn học / Loại</th>
+                      <th className="px-6 py-3">Người đăng</th>
+                      <th className="px-6 py-3">Duyệt / Trạng thái</th>
+                      <th className="px-6 py-3">Ngày đăng</th>
+                      <th className="px-6 py-3 text-right">Thao tác</th>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {loading ? (
+                      <tr>
+                        <td
+                          colSpan={6}
+                          className="px-6 py-12 text-center text-slate-500"
+                        >
+                          Đang tải dữ liệu...
+                        </td>
+                      </tr>
+                    ) : page.content.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={6}
+                          className="px-6 py-12 text-center text-slate-500"
+                        >
+                          Không tìm thấy học liệu nào.
+                        </td>
+                      </tr>
+                    ) : (
+                      page.content.map((item) => (
+                        <tr key={item.id} className="hover:bg-slate-50">
+                          <td className="px-6 py-4">
+                            <p className="font-medium text-slate-900">
+                              {item.title}
+                            </p>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                              {item.author || 'Chưa rõ tác giả'}
+                              {item.latestVersion &&
+                                ` · v${item.latestVersion.versionNumber}`}
+                            </p>
+                          </td>
+                          <td className="px-6 py-4 text-xs text-slate-600">
+                            <span className="block font-medium text-slate-800">
+                              {item.subjectName || item.subject || '—'}
+                            </span>
+                            {item.materialTypeName && (
+                              <span className="text-slate-500">
+                                {item.materialTypeName}
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-6 py-4 text-xs text-slate-600">
+                            {item.ownerName || '—'}
+                          </td>
+                          <td className="px-6 py-4">
+                            <div className="flex flex-wrap gap-1.5 items-center">
+                              {renderReviewBadge(item.reviewStatus)}
+                              {item.status === 'ARCHIVED' && (
+                                <StatusBadge status="default">Đã ẩn</StatusBadge>
+                              )}
+                            </div>
+                            {item.reviewStatus === 'REJECTED' &&
+                              item.rejectReason && (
+                                <p className="text-xs text-red-600 mt-1 max-w-xs">
+                                  Lý do: {item.rejectReason}
+                                </p>
+                              )}
+                          </td>
+                          <td className="px-6 py-4 text-xs text-slate-600">
+                            {formatDate(item.createdAt)}
+                          </td>
+                          <td className="px-6 py-4 text-right">
+                            <div className="flex justify-end gap-1">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                icon={<Eye className="w-4 h-4" />}
+                                onClick={() =>
+                                  navigate(`/materials/${item.id}`)
+                                }
+                              >
+                                Chi tiết
+                              </Button>
+                              {item.latestVersion && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  icon={<Download className="w-4 h-4" />}
+                                  onClick={() => void handleDownload(item)}
+                                >
+                                  Tải
+                                </Button>
+                              )}
+                              {item.status === 'ACTIVE' &&
+                                item.reviewStatus !== 'APPROVED' && (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    disabled={actionLoadingId === item.id}
+                                    icon={
+                                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                                    }
+                                    onClick={() => void handleApprove(item)}
+                                  >
+                                    Duyệt
+                                  </Button>
+                                )}
+                              {item.status === 'ACTIVE' &&
+                                item.reviewStatus !== 'REJECTED' && (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    disabled={actionLoadingId === item.id}
+                                    icon={
+                                      <XCircle className="w-4 h-4 text-amber-600" />
+                                    }
+                                    onClick={() => {
+                                      setRejectTarget(item);
+                                      setRejectReason('');
+                                      setRejectError('');
+                                    }}
+                                  >
+                                    Từ chối
+                                  </Button>
+                                )}
+                              {item.status === 'ACTIVE' && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={actionLoadingId === item.id}
+                                  icon={
+                                    <Archive className="w-4 h-4 text-red-500" />
+                                  }
+                                  onClick={() => void handleArchive(item)}
+                                >
+                                  Ẩn
+                                </Button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="px-6 py-4 border-t border-slate-100 flex items-center justify-between text-sm text-slate-500">
+                <span>
+                  Trang {page.totalPages ? page.number + 1 : 0} /{' '}
+                  {page.totalPages || 0}
+                </span>
+                <div className="flex gap-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={page.first || loading}
+                    onClick={() => {
+                      setLoading(true);
+                      setPage((prev) => ({ ...prev, number: prev.number - 1 }));
+                    }}
+                  >
+                    Trước
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={page.last || loading}
+                    onClick={() => {
+                      setLoading(true);
+                      setPage((prev) => ({ ...prev, number: prev.number + 1 }));
+                    }}
+                  >
+                    Sau
+                  </Button>
+                </div>
+              </div>
+            </div>
           </>
         )}
       </div>
 
-      {/* 1. UPLOAD MODAL */}
+      {/* Reject Reason Modal */}
       <Modal
-        isOpen={isUploadModalOpen}
-        onClose={handleCloseUploadModal}
-        title="Upload tài liệu mới"
-        size="lg"
-        footer={
-          <>
-            <Button
-              variant="secondary"
-              size="md"
-              onClick={handleCloseUploadModal}
-            >
-              Hủy
-            </Button>
-            <Button
-              variant="primary"
-              size="md"
-              icon={<Upload className="w-4 h-4" />}
-              onClick={handleSubmitUpload}
-            >
-              Upload
-            </Button>
-          </>
-        }
+        isOpen={Boolean(rejectTarget)}
+        onClose={() => setRejectTarget(null)}
+        title="Từ chối duyệt học liệu"
+        size="md"
       >
-        <form onSubmit={handleSubmitUpload} className="space-y-4">
-          {uploadError && (
-            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
-              <span>{uploadError}</span>
-            </div>
-          )}
-
-          {/* Title */}
-          <div>
-            <Input
-              label="Tên tài liệu"
-              placeholder="Nhập tiêu đề hoặc tên tài liệu học tập"
-              required
-              value={uploadTitle}
-              onChange={(e) => setUploadTitle(e.target.value)}
-            />
-          </div>
-
-          {/* Subject Dropdown */}
-          <div>
-            <label
-              htmlFor="upload-subject"
-              className="block text-sm font-medium text-slate-700 mb-1.5"
-            >
-              Môn học <span className="text-red-500">*</span>
-            </label>
-            <div className="relative">
-              <select
-                id="upload-subject"
-                value={uploadSubject}
-                onChange={(e) => setUploadSubject(e.target.value)}
-                className="w-full appearance-none rounded-lg border border-slate-300 bg-white px-4 py-2.5 pr-10 text-sm text-slate-900 outline-none transition-all duration-200 focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 cursor-pointer"
-              >
-                {SUBJECT_OPTIONS.filter((s) => s !== 'Tất cả').map((sub) => (
-                  <option key={sub} value={sub}>
-                    {sub}
-                  </option>
-                ))}
-              </select>
-              <div className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">
-                <BookOpen className="w-4 h-4" />
-              </div>
-            </div>
-          </div>
-
-          {/* Description */}
-          <div>
-            <label
-              htmlFor="upload-description"
-              className="block text-sm font-medium text-slate-700 mb-1.5"
-            >
-              Mô tả
-            </label>
-            <textarea
-              id="upload-description"
-              rows={3}
-              placeholder="Nhập thông tin giới thiệu tóm tắt nội dung tài liệu..."
-              value={uploadDescription}
-              onChange={(e) => setUploadDescription(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-all duration-200 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 resize-none"
-            />
-          </div>
-
-          {/* File Upload Drop Zone */}
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1.5">
-              Tệp tài liệu <span className="text-red-500">*</span>
-            </label>
-
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".pdf,.doc,.docx,.ppt,.pptx"
-              className="hidden"
-              onChange={handleFileChange}
-            />
-
-            {!uploadedFile ? (
-              <div
-                onClick={() => fileInputRef.current?.click()}
-                onDragOver={handleDragOver}
-                onDragLeave={handleDragLeave}
-                onDrop={handleDrop}
-                className={`border-2 border-dashed rounded-xl p-6 sm:p-8 text-center cursor-pointer transition-all duration-200 flex flex-col items-center justify-center gap-3 ${
-                  isDragging
-                    ? 'border-blue-500 bg-blue-50/60'
-                    : 'border-slate-300 hover:border-blue-500 hover:bg-blue-50/30 bg-slate-50/50'
-                }`}
-              >
-                <div className="w-12 h-12 rounded-full bg-blue-100/80 text-blue-600 flex items-center justify-center">
-                  <FileUp className="w-6 h-6 stroke-[2]" />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-slate-800">
-                    Kéo thả file vào đây hoặc{' '}
-                    <span className="text-blue-600 hover:underline">
-                      chọn file từ máy tính
-                    </span>
-                  </p>
-                  <p className="text-xs text-slate-400 mt-1">
-                    Định dạng hỗ trợ: PDF, DOC, DOCX, PPT, PPTX (Dung lượng tối đa 50MB)
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-4 flex items-center justify-between">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0">
-                    <FileText className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-900 truncate">
-                      {uploadedFile.name}
-                    </p>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      {formatFileSize(uploadedFile.size)}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      fileInputRef.current?.click();
-                    }}
-                    className="text-xs text-blue-600 hover:bg-blue-100"
-                  >
-                    Đổi file
-                  </Button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setUploadedFile(null);
-                      if (fileInputRef.current) fileInputRef.current.value = '';
-                    }}
-                    className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                    aria-label="Xóa file đã chọn"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
+        {rejectTarget && (
+          <form onSubmit={handleRejectSubmit} className="space-y-4">
+            <p className="text-sm text-slate-600">
+              Bạn đang từ chối học liệu:{' '}
+              <strong className="text-slate-900">{rejectTarget.title}</strong>
+            </p>
+            {rejectError && (
+              <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                {rejectError}
+              </p>
             )}
-          </div>
-        </form>
-      </Modal>
-
-      {/* 2. MATERIAL DETAIL MODAL */}
-      <Modal
-        isOpen={isDetailModalOpen}
-        onClose={() => setIsDetailModalOpen(false)}
-        title={selectedMaterial?.title || 'Chi tiết tài liệu'}
-        size="xl"
-        footer={
-          <Button
-            variant="secondary"
-            size="md"
-            onClick={() => setIsDetailModalOpen(false)}
-          >
-            Đóng
-          </Button>
-        }
-      >
-        {selectedMaterial && (
-          <div className="space-y-6">
-            {/* Overview Info Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5">
-              {/* Subject */}
-              <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/60">
-                <div className="flex items-center gap-2 text-slate-500 text-xs mb-1">
-                  <BookOpen className="w-4 h-4 text-blue-600" />
-                  <span>Môn học</span>
-                </div>
-                <p className="font-semibold text-slate-900 text-sm">
-                  {selectedMaterial.subject}
-                </p>
-              </div>
-
-              {/* Uploader */}
-              <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/60">
-                <div className="flex items-center gap-2 text-slate-500 text-xs mb-1">
-                  <UserIcon className="w-4 h-4 text-blue-600" />
-                  <span>Người upload</span>
-                </div>
-                <p className="font-semibold text-slate-900 text-sm">
-                  {selectedMaterial.uploaderName}
-                </p>
-              </div>
-
-              {/* Upload Date */}
-              <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/60">
-                <div className="flex items-center gap-2 text-slate-500 text-xs mb-1">
-                  <Calendar className="w-4 h-4 text-blue-600" />
-                  <span>Ngày upload</span>
-                </div>
-                <p className="font-semibold text-slate-900 text-sm">
-                  {formatDate(selectedMaterial.uploadDate)}
-                </p>
-              </div>
-
-              {/* File Size */}
-              <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/60">
-                <div className="flex items-center gap-2 text-slate-500 text-xs mb-1">
-                  <HardDrive className="w-4 h-4 text-blue-600" />
-                  <span>Dung lượng</span>
-                </div>
-                <p className="font-semibold text-slate-900 text-sm">
-                  {formatFileSize(selectedMaterial.fileSize)}
-                </p>
-              </div>
-
-              {/* Signature Status */}
-              <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/60">
-                <div className="flex items-center gap-2 text-slate-500 text-xs mb-1">
-                  <CheckCircle2 className="w-4 h-4 text-blue-600" />
-                  <span>Trạng thái chữ ký</span>
-                </div>
-                <div>{renderSignatureBadge(selectedMaterial.signatureStatus)}</div>
-              </div>
-
-              {/* Current Version */}
-              <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/60">
-                <div className="flex items-center gap-2 text-slate-500 text-xs mb-1">
-                  <Clock className="w-4 h-4 text-blue-600" />
-                  <span>Phiên bản hiện tại</span>
-                </div>
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
-                  {selectedMaterial.version}
-                </span>
-              </div>
-            </div>
-
-            {/* Description */}
-            {selectedMaterial.description && (
-              <div className="p-4 rounded-lg border border-slate-200 bg-white">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
-                  Mô tả tài liệu
-                </h3>
-                <p className="text-sm text-slate-700 leading-relaxed">
-                  {selectedMaterial.description}
-                </p>
-              </div>
-            )}
-
-            {/* Version History Table */}
             <div>
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-blue-600" />
-                  Lịch sử phiên bản
-                </h3>
-                <span className="text-xs text-slate-500">
-                  {selectedMaterial.versions.length} bản ghi
-                </span>
-              </div>
-
-              <div className="border border-slate-200 rounded-lg overflow-hidden">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm text-slate-600">
-                    <thead className="bg-slate-50 text-xs font-semibold text-slate-700 border-b border-slate-200 uppercase tracking-wider">
-                      <tr>
-                        <th scope="col" className="px-4 py-3">
-                          Phiên bản
-                        </th>
-                        <th scope="col" className="px-4 py-3">
-                          Ngày upload
-                        </th>
-                        <th scope="col" className="px-4 py-3">
-                          Người upload
-                        </th>
-                        <th scope="col" className="px-4 py-3">
-                          Dung lượng
-                        </th>
-                        <th scope="col" className="px-4 py-3 text-center">
-                          Trạng thái chữ ký
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {selectedMaterial.versions.map((ver, idx) => (
-                        <tr
-                          key={`${ver.version}-${idx}`}
-                          className="hover:bg-slate-50/60 transition-colors"
-                        >
-                          <td className="px-4 py-3 font-semibold text-slate-900 whitespace-nowrap">
-                            <span className="px-2 py-0.5 rounded-md text-xs font-mono bg-slate-100 border border-slate-200">
-                              {ver.version}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 whitespace-nowrap text-slate-600">
-                            {formatDate(ver.uploadDate)}
-                          </td>
-                          <td className="px-4 py-3 whitespace-nowrap text-slate-700 font-medium">
-                            {ver.uploaderName}
-                          </td>
-                          <td className="px-4 py-3 whitespace-nowrap text-slate-600">
-                            {formatFileSize(ver.fileSize)}
-                          </td>
-                          <td className="px-4 py-3 whitespace-nowrap text-center">
-                            {renderSignatureBadge(ver.signatureStatus)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+              <label
+                htmlFor="reject-reason"
+                className="block text-sm font-medium text-slate-700 mb-1.5"
+              >
+                Lý do từ chối *
+              </label>
+              <textarea
+                id="reject-reason"
+                rows={3}
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                maxLength={500}
+                placeholder="Nhập lý do để giảng viên chỉnh sửa và nộp lại..."
+                className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-800 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
+                required
+              />
             </div>
-          </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setRejectTarget(null)}
+              >
+                Hủy
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                isLoading={actionLoadingId === rejectTarget.id}
+              >
+                Xác nhận từ chối
+              </Button>
+            </div>
+          </form>
         )}
       </Modal>
     </div>
