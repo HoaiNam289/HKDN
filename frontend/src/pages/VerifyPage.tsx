@@ -47,6 +47,7 @@ import SigningKeyInfo from '../components/verify/SigningKeyInfo';
 import {
   verifyByCode,
   verifyByPdf,
+  verificationErrorMessage,
   type BlockchainStatus,
   type VerificationResult,
   type VerificationStatus,
@@ -156,8 +157,8 @@ export const VerifyPage: React.FC = () => {
     setShowTechnical(false);
     try {
       setResult(await request());
-    } catch {
-      setRequestError('Không kết nối được máy chủ xác thực. Vui lòng thử lại sau.');
+    } catch (error) {
+      setRequestError(verificationErrorMessage(error));
     } finally {
       setLoading(false);
     }

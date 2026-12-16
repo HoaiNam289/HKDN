@@ -13,6 +13,7 @@ import {
 import Button from '../common/Button';
 import StatusBadge from '../common/StatusBadge';
 import {
+  verificationErrorMessage,
   verifyMaterial,
   type MaterialVerificationResult,
   type MaterialVerificationStatus,
@@ -97,8 +98,8 @@ const MaterialVerifyPanel: React.FC = () => {
     setResult(null);
     try {
       setResult(await verifyMaterial(file));
-    } catch {
-      setError('Không kết nối được máy chủ xác thực. Vui lòng thử lại sau.');
+    } catch (error) {
+      setError(verificationErrorMessage(error));
     } finally {
       setLoading(false);
     }
