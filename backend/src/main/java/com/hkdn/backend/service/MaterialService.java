@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -148,8 +149,9 @@ public class MaterialService {
     }
 
     @Transactional(readOnly = true)
-    public MaterialDetailResponse get(UUID id) {
+    public MaterialDetailResponse get(UUID id, UUID actorId, boolean isAdmin) {
         Material m = find(id);
+        ensureCanView(m, actorId, isAdmin);
         List<MaterialVersionResponse> versionList = versions.findByMaterialIdOrderByVersionNumberDesc(id)
                 .stream()
                 .map(MaterialVersionResponse::from)
@@ -158,8 +160,9 @@ public class MaterialService {
     }
 
     @Transactional(readOnly = true)
-    public ResourceFile downloadLatest(UUID materialId) {
-        find(materialId);
+    public ResourceFile downloadLatest(UUID materialId, UUID actorId, boolean isAdmin) {
+        Material m = find(materialId);
+        ensureCanView(m, actorId, isAdmin);
         List<MaterialVersion> list = versions.findByMaterialIdOrderByVersionNumberDesc(materialId);
         if (list.isEmpty()) {
             throw new ResourceNotFoundException("Học liệu chưa có tệp đính kèm");
@@ -168,8 +171,9 @@ public class MaterialService {
     }
 
     @Transactional
-    public MaterialResponse update(UUID id, MaterialUpdateRequest request) {
+    public MaterialResponse update(UUID id, MaterialUpdateRequest request, UUID actorId, boolean isAdmin) {
         Material m = find(id);
+        ensureOwnerOrAdmin(m, actorId, isAdmin);
         applyMetadata(
                 m,
                 request.title(),
@@ -183,8 +187,9 @@ public class MaterialService {
     }
 
     @Transactional
-    public MaterialVersionResponse upload(UUID id, MultipartFile file, UUID actorId) {
+    public MaterialVersionResponse upload(UUID id, MultipartFile file, UUID actorId, boolean isAdmin) {
         Material m = find(id);
+        ensureOwnerOrAdmin(m, actorId, isAdmin);
         User actor = users.findWithRolesById(actorId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản người tải lên"));
         MaterialVersion saved = storeVersion(m, file, actor);
@@ -192,17 +197,19 @@ public class MaterialService {
     }
 
     @Transactional(readOnly = true)
-    public List<MaterialVersionResponse> versions(UUID id) {
-        find(id);
+    public List<MaterialVersionResponse> versions(UUID id, UUID actorId, boolean isAdmin) {
+        Material m = find(id);
+        ensureCanView(m, actorId, isAdmin);
         return versions.findByMaterialIdOrderByVersionNumberDesc(id).stream()
                 .map(MaterialVersionResponse::from)
                 .toList();
     }
 
     @Transactional(readOnly = true)
-    public ResourceFile download(UUID versionId) {
+    public ResourceFile download(UUID versionId, UUID actorId, boolean isAdmin) {
         MaterialVersion v = versions.findById(versionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiên bản học liệu"));
+        ensureCanView(v.getMaterial(), actorId, isAdmin);
         return readResourceFile(v);
     }
 
@@ -219,11 +226,61 @@ public class MaterialService {
     }
 
     @Transactional
-    public void archive(UUID id) {
+    public MaterialResponse approve(UUID id, UUID adminId) {
         Material m = find(id);
+        if (m.getStatus() == MaterialStatus.ARCHIVED) {
+            throw new BusinessException("Không thể duyệt học liệu đã bị ẩn");
+        }
+        User admin = users.findWithRolesById(adminId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản quản trị viên"));
+        m.setReviewStatus(MaterialReviewStatus.APPROVED);
+        m.setReviewedBy(admin);
+        m.setReviewedAt(Instant.now());
+        m.setRejectReason(null);
+        return toResponse(materials.save(m));
+    }
+
+    @Transactional
+    public MaterialResponse reject(UUID id, String reason, UUID adminId) {
+        Material m = find(id);
+        if (m.getStatus() == MaterialStatus.ARCHIVED) {
+            throw new BusinessException("Không thể từ chối học liệu đã bị ẩn");
+        }
+        User admin = users.findWithRolesById(adminId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản quản trị viên"));
+        m.setReviewStatus(MaterialReviewStatus.REJECTED);
+        m.setReviewedBy(admin);
+        m.setReviewedAt(Instant.now());
+        m.setRejectReason(reason.trim());
+        return toResponse(materials.save(m));
+    }
+
+    @Transactional
+    public void archive(UUID id, UUID actorId, boolean isAdmin) {
+        Material m = find(id);
+        ensureOwnerOrAdmin(m, actorId, isAdmin);
         m.setStatus(MaterialStatus.ARCHIVED);
         m.setArchivedAt(Instant.now());
         materials.save(m);
+    }
+
+    private void ensureCanView(Material m, UUID actorId, boolean isAdmin) {
+        if (isAdmin) return;
+        if (m.getStatus() == MaterialStatus.ACTIVE && m.getReviewStatus() == MaterialReviewStatus.APPROVED) {
+            return;
+        }
+        if (m.getStatus() == MaterialStatus.ACTIVE && m.getOwner() != null && m.getOwner().getId().equals(actorId)) {
+            return;
+        }
+        throw new AccessDeniedException("Bạn không có quyền truy cập học liệu này");
+    }
+
+    private void ensureOwnerOrAdmin(Material m, UUID actorId, boolean isAdmin) {
+        if (isAdmin) return;
+        if (m.getOwner() != null && m.getOwner().getId().equals(actorId)) {
+            return;
+        }
+        throw new AccessDeniedException("Bạn không có quyền thao tác trên học liệu của người khác");
     }
 
     private MaterialVersion storeVersion(Material m, MultipartFile file, User actor) {
