@@ -25,17 +25,40 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.text.Normalizer;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 
 @Service
 public class CertificateDocumentService {
+    /**
+     * PDF chung chi. Chung chi da phat hanh bang mau cu (ma bam da luu khop voi mau cu) giu nguyen
+     * mau cu de van xac thuc duoc; chung chi moi dung mau tieng Viet.
+     */
     public byte[] pdf(Certificate certificate) {
-        return legacyPdf(certificate);
+        String storedHash = certificate.getContentHash();
+        if (storedHash != null && !storedHash.isBlank()) {
+            byte[] legacy = legacyPdf(certificate);
+            if (sha256(legacy).equalsIgnoreCase(storedHash)) {
+                return legacy;
+            }
+        }
+        return unicodePdf(certificate);
+    }
+
+    /** Cung dinh dang voi HashService (hex chu thuong). */
+    private static String sha256(byte[] data) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 
     static final String FONT_REGULAR = "/fonts/DejaVuSans.ttf";
