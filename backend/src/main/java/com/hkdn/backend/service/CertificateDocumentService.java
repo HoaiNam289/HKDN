@@ -113,22 +113,28 @@ public class CertificateDocumentService {
                     y -= 34;
                 }
 
-                float qrSize = 120;
-                float qrX = width - 96 - qrSize;
-                float qrY = 196;
                 float fieldX = 96;
-                float fieldWidth = qrX - 24 - fieldX;
+                float fieldWidth = width - 2 * fieldX;
+                stream.setStrokingColor(0.80f, 0.84f, 0.90f);
+                stream.setLineWidth(0.8f);
+                stream.moveTo(fieldX, 432);
+                stream.lineTo(width - fieldX, 432);
+                stream.stroke();
+
                 String expires = certificate.getExpiresAt() == null
                         ? "Không thời hạn" : DATE.format(certificate.getExpiresAt());
                 stream.setNonStrokingColor(0.06f, 0.09f, 0.16f);
-                field(stream, regular, bold, fieldX, 296, fieldWidth, "Mã chứng chỉ: ", code);
-                field(stream, regular, bold, fieldX, 270, fieldWidth, "Đơn vị cấp: ", certificate.getIssuerName());
-                field(stream, regular, bold, fieldX, 244, fieldWidth, "Hiệu lực đến: ", expires);
-                stream.drawImage(qr, qrX, qrY, qrSize, qrSize);
+                field(stream, regular, bold, fieldX, 396, fieldWidth, "Mã chứng chỉ: ", code);
+                field(stream, regular, bold, fieldX, 370, fieldWidth, "Đơn vị cấp: ", certificate.getIssuerName());
+                field(stream, regular, bold, fieldX, 344, fieldWidth, "Hiệu lực đến: ", expires);
 
+                float qrSize = 112;
+                float qrX = width - fieldX - qrSize;
+                float qrY = 132;
+                stream.drawImage(qr, qrX, qrY, qrSize, qrSize);
                 stream.setNonStrokingColor(0.39f, 0.45f, 0.55f);
-                float footerY = 132;
-                for (String line : wrap(regular, 9, FOOTER, width - 192, 3)) {
+                float footerY = qrY + qrSize - 40;
+                for (String line : wrap(regular, 9, FOOTER, qrX - 24 - fieldX, 4)) {
                     text(stream, regular, 9, line, fieldX, footerY);
                     footerY -= 13;
                 }
@@ -185,20 +191,24 @@ public class CertificateDocumentService {
             }
         }
         lines.add(line.toString());
-        if (lines.size() > maxLines) {
-            List<String> kept = new ArrayList<>(lines.subList(0, maxLines));
-            kept.set(maxLines - 1, ellipsize(font, size, kept.get(maxLines - 1) + " …", maxWidth));
-            return kept;
+        boolean cut = lines.size() > maxLines;
+        List<String> kept = new ArrayList<>(lines.subList(0, Math.min(maxLines, lines.size())));
+        for (int i = 0; i < kept.size(); i++) {
+            boolean forceEllipsis = cut && i == kept.size() - 1;
+            if (forceEllipsis || width(font, size, kept.get(i)) > maxWidth) {
+                kept.set(i, ellipsize(font, size, kept.get(i), maxWidth));
+            }
         }
-        return lines;
+        return kept;
     }
 
+    /** Cat bot ky tu cuoi cho vua do rong roi them "…" (ca tu rat dai khong co dau cach). */
     private static String ellipsize(PDFont font, float size, String text, float maxWidth) throws IOException {
-        String result = text;
-        while (result.length() > 2 && width(font, size, result) > maxWidth) {
-            result = result.substring(0, result.length() - 3).stripTrailing() + " …";
+        String base = text;
+        while (!base.isEmpty() && width(font, size, base + "…") > maxWidth) {
+            base = base.substring(0, base.length() - 1);
         }
-        return result;
+        return base.stripTrailing() + "…";
     }
 
     private static float width(PDFont font, float size, String text) throws IOException {
