@@ -156,7 +156,7 @@ public class CertificateDocumentService {
         }
     }
 
-    /** Chuan hoa chuoi (NFC, gop khoang trang); ky tu font khong co duoc thay bang "?". */
+    /** Chuan hoa chuoi (NFC, gop khoang trang, bo ky tu dieu khien); ky tu font khong co duoc thay bang "?". */
     static String printable(PDFont font, String value) {
         if (value == null) {
             return "";
@@ -164,6 +164,10 @@ public class CertificateDocumentService {
         String text = Normalizer.normalize(value, Normalizer.Form.NFC).replaceAll("\\s+", " ").trim();
         StringBuilder out = new StringBuilder();
         text.codePoints().forEach(codePoint -> {
+            int type = Character.getType(codePoint);
+            if (type == Character.CONTROL || type == Character.FORMAT) {
+                return;
+            }
             String character = new String(Character.toChars(codePoint));
             try {
                 font.encode(character);
