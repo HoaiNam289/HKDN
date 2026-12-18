@@ -24,6 +24,11 @@ import java.util.UUID;
 @Service
 public class CertificateDocumentService {
     public byte[] pdf(Certificate certificate) {
+        return legacyPdf(certificate);
+    }
+
+    /** Mau PDF dau tien (font Helvetica, chi ky tu ASCII). Giu nguyen tung byte cho chung chi cu. */
+    byte[] legacyPdf(Certificate certificate) {
         try (ByteArrayOutputStream out = new ByteArrayOutputStream(); PDDocument document = new PDDocument()) {
             document.addPage(new PDPage(PDRectangle.A4));
             try (PDPageContentStream stream = new PDPageContentStream(document, document.getPage(0))) {
@@ -42,23 +47,28 @@ public class CertificateDocumentService {
                 stream.showText("Issuer: " + safe(certificate.getIssuerName()));
                 stream.endText();
             }
-            // Co dinh /ID theo ma chung chi: PDFBox mac dinh sinh /ID theo thoi gian hien tai,
-            // khien moi lan tao PDF ra mot ma bam khac nhau va xac thuc luon that bai.
-            UUID stableId = UUID.nameUUIDFromBytes(safe(certificate.getCode()).getBytes(StandardCharsets.UTF_8));
-            byte[] idBytes = ByteBuffer.allocate(16)
-                    .putLong(stableId.getMostSignificantBits())
-                    .putLong(stableId.getLeastSignificantBits())
-                    .array();
-            COSArray idArray = new COSArray();
-            idArray.add(new COSString(idBytes));
-            idArray.add(new COSString(idBytes));
-            document.getDocument().getTrailer().setItem(COSName.ID, idArray);
-
+            setStableId(document, safe(certificate.getCode()));
             document.save(out);
             return out.toByteArray();
         } catch (IOException exception) {
             throw new IllegalStateException("Unable to generate certificate PDF", exception);
         }
+    }
+
+    /**
+     * Co dinh /ID theo ma chung chi: PDFBox mac dinh sinh /ID theo thoi gian hien tai,
+     * khien moi lan tao PDF ra mot ma bam khac nhau va xac thuc luon that bai.
+     */
+    private static void setStableId(PDDocument document, String code) {
+        UUID stableId = UUID.nameUUIDFromBytes(code.getBytes(StandardCharsets.UTF_8));
+        byte[] idBytes = ByteBuffer.allocate(16)
+                .putLong(stableId.getMostSignificantBits())
+                .putLong(stableId.getLeastSignificantBits())
+                .array();
+        COSArray idArray = new COSArray();
+        idArray.add(new COSString(idBytes));
+        idArray.add(new COSString(idBytes));
+        document.getDocument().getTrailer().setItem(COSName.ID, idArray);
     }
 
     public byte[] qr(String value) {
