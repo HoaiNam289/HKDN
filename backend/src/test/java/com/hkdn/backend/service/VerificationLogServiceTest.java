@@ -1,5 +1,6 @@
 package com.hkdn.backend.service;
 
+import com.hkdn.backend.dto.CertificateVerificationStats;
 import com.hkdn.backend.dto.MaterialVerificationResponse;
 import com.hkdn.backend.dto.VerificationLogFilter;
 import com.hkdn.backend.dto.VerificationLogPage;
@@ -260,6 +261,47 @@ class VerificationLogServiceTest {
         String[] lines = service.exportCsv(VerificationLogFilter.empty()).split("\r\n");
 
         assertEquals("10/12/2026 08:02:03,,,SOMETHING_NEW,", lines[1]);
+    }
+
+    @Test
+    void certificateStatsCountsTotalValidAndLatest() {
+        Instant latest = Instant.parse("2026-12-20T03:00:00Z");
+        VerificationLogRow newest = new VerificationLogRow(UUID.randomUUID(), "CERT-TEST-002",
+                "method=CODE;status=VALID", "127.0.0.1", latest);
+        VerificationLogRow older = new VerificationLogRow(UUID.randomUUID(), "CERT-TEST-002",
+                "method=PDF;status=UNVERIFIED", "127.0.0.1", latest.minusSeconds(3600));
+        when(history.findByEntity(eq(VerificationLogService.ACTION), eq("CERTIFICATE"), eq("CERT-TEST-002"),
+                any(Pageable.class))).thenReturn(new PageImpl<>(List.of(newest, older), PageRequest.of(0, 5), 12));
+        when(history.countByEntityAndDetails(VerificationLogService.ACTION, "CERTIFICATE", "CERT-TEST-002",
+                "%;status=VALID")).thenReturn(9L);
+
+        CertificateVerificationStats stats = service.certificateStats("  CERT-TEST-002 ");
+
+        assertEquals("CERT-TEST-002", stats.code());
+        assertEquals(12, stats.total());
+        assertEquals(9, stats.valid());
+        assertEquals(latest, stats.lastVerifiedAt());
+        assertEquals(2, stats.recent().size());
+        assertEquals("CODE", stats.recent().get(0).method());
+    }
+
+    @Test
+    void certificateStatsOfUnverifiedCertificateIsEmpty() {
+        when(history.findByEntity(any(), any(), any(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 5), 0));
+
+        CertificateVerificationStats stats = service.certificateStats("CERT-MOI");
+
+        assertEquals(0, stats.total());
+        assertNull(stats.lastVerifiedAt());
+    }
+
+    @Test
+    void certificateStatsWithBlankCodeSkipsQueries() {
+        CertificateVerificationStats stats = service.certificateStats(" ");
+
+        assertEquals(0, stats.total());
+        verifyNoInteractions(history);
     }
 
     private AuditLog captureSaved() {
