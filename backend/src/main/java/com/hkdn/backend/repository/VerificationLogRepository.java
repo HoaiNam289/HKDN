@@ -33,4 +33,26 @@ public interface VerificationLogRepository extends Repository<AuditLog, UUID> {
 
     @Query("select count(a) from AuditLog a where a.action = :action and a.createdAt >= :since")
     long countSince(@Param("action") String action, @Param("since") Instant since);
+
+    /** Cac luot xac thuc cua mot doi tuong (vd mot ma chung chi), khong phan biet hoa thuong. */
+    @Query(value = """
+            select new com.hkdn.backend.dto.VerificationLogRow(a.id, a.entityId, a.details, a.ipAddress, a.createdAt)
+            from AuditLog a
+            where a.action = :action and a.entityType = :entityType and lower(a.entityId) = lower(:entityId)
+            order by a.createdAt desc
+            """,
+            countQuery = """
+            select count(a) from AuditLog a
+            where a.action = :action and a.entityType = :entityType and lower(a.entityId) = lower(:entityId)
+            """)
+    Page<VerificationLogRow> findByEntity(@Param("action") String action, @Param("entityType") String entityType,
+                                          @Param("entityId") String entityId, Pageable pageable);
+
+    @Query("""
+            select count(a) from AuditLog a
+            where a.action = :action and a.entityType = :entityType and lower(a.entityId) = lower(:entityId)
+            and a.details like :detailsPattern
+            """)
+    long countByEntityAndDetails(@Param("action") String action, @Param("entityType") String entityType,
+                                 @Param("entityId") String entityId, @Param("detailsPattern") String detailsPattern);
 }

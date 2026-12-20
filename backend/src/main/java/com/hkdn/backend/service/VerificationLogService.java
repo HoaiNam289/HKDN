@@ -1,5 +1,6 @@
 package com.hkdn.backend.service;
 
+import com.hkdn.backend.dto.CertificateVerificationStats;
 import com.hkdn.backend.dto.MaterialVerificationResponse;
 import com.hkdn.backend.dto.VerificationLogFilter;
 import com.hkdn.backend.dto.VerificationLogPage;
@@ -108,6 +109,28 @@ public class VerificationLogService {
                 rows.getTotalElements(),
                 safePage,
                 safeSize);
+    }
+
+    /** So luot hien thi trong thong ke cua mot chung chi. */
+    public static final int RECENT_PER_CERTIFICATE = 5;
+
+    /** Thong ke xac thuc cua mot chung chi: tong so lan, so lan hop le, lan gan nhat va 5 luot gan nhat. */
+    @Transactional(readOnly = true)
+    public CertificateVerificationStats certificateStats(String code) {
+        String safeCode = code == null ? "" : code.trim();
+        if (safeCode.isEmpty()) {
+            return new CertificateVerificationStats("", 0, 0, null, List.of());
+        }
+        Page<VerificationLogRow> recent = history.findByEntity(ACTION, ENTITY_TYPE, safeCode,
+                PageRequest.of(0, RECENT_PER_CERTIFICATE));
+        List<VerificationLogResponse> items = recent.map(this::toResponse).getContent();
+        long valid = history.countByEntityAndDetails(ACTION, ENTITY_TYPE, safeCode, "%;status=VALID");
+        return new CertificateVerificationStats(
+                safeCode,
+                recent.getTotalElements(),
+                valid,
+                items.isEmpty() ? null : items.get(0).verifiedAt(),
+                items);
     }
 
     /** Dung trong kiem thu de co dinh "hom nay". */
