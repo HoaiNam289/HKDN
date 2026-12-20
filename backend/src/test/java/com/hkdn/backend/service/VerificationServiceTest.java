@@ -114,6 +114,39 @@ class VerificationServiceTest {
     }
 
     @Test
+    void revokedCertificateShowsRevocationDateAndReason() {
+        Instant revokedAt = Instant.parse("2026-12-20T03:00:00Z");
+        certificate.setStatus(CertificateStatus.REVOKED);
+        certificate.setRevokedAt(revokedAt);
+        certificate.setRevocationReason("Cap nham nguoi nhan");
+
+        VerificationResponse result = service.certificate(CODE);
+
+        assertEquals("REVOKED", result.status());
+        assertEquals(revokedAt, result.revokedAt());
+        assertEquals("Cap nham nguoi nhan", result.revocationReason());
+    }
+
+    @Test
+    void validCertificateHasNoRevocationInfo() {
+        when(gateway.available()).thenReturn(false);
+
+        VerificationResponse result = service.certificate(CODE);
+
+        assertEquals("VALID", result.status());
+        assertNull(result.revokedAt());
+        assertNull(result.revocationReason());
+    }
+
+    @Test
+    void notFoundHasNoRevocationInfo() {
+        VerificationResponse result = service.certificate("MA-KHONG-CO");
+
+        assertEquals("NOT_FOUND", result.status());
+        assertNull(result.revokedAt());
+    }
+
+    @Test
     void revokedCertificateSkipsBlockchainCheck() {
         certificate.setStatus(CertificateStatus.REVOKED);
 
