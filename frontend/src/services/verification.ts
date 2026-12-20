@@ -29,6 +29,10 @@ export interface VerificationResult {
   blockchainTxHash: string | null;
   /** Ket qua doi chieu Blockchain; null khi chung chi chua den buoc doi chieu. */
   blockchainStatus: BlockchainStatus | null;
+  /** Thoi diem thu hoi (chi co khi status = REVOKED). */
+  revokedAt: string | null;
+  /** Ly do thu hoi do don vi cap ghi (chi co khi status = REVOKED). */
+  revocationReason: string | null;
 }
 
 /** Ket qua xac thuc file hoc lieu (khop voi MaterialVerificationResponse.java). */

@@ -514,6 +514,22 @@ export const VerifyPage: React.FC = () => {
                   <div>
                     <p className="font-bold">{view.label}</p>
                     <p className="text-sm mt-0.5">{view.detail}</p>
+                    {result.status === 'REVOKED' && (result.revokedAt || result.revocationReason) && (
+                      <dl className="text-sm mt-2 space-y-0.5">
+                        {result.revokedAt && (
+                          <div>
+                            <dt className="inline font-semibold">Thời điểm thu hồi: </dt>
+                            <dd className="inline">{formatDateTime(result.revokedAt)}</dd>
+                          </div>
+                        )}
+                        {result.revocationReason && (
+                          <div>
+                            <dt className="inline font-semibold">Lý do: </dt>
+                            <dd className="inline break-words">{result.revocationReason}</dd>
+                          </div>
+                        )}
+                      </dl>
+                    )}
                   </div>
                 </div>
                 <button
