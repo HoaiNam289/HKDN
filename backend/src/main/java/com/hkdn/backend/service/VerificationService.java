@@ -108,6 +108,7 @@ public class VerificationService {
         return new VerificationResponse(status, signatureValid, hashValid, certificate.getCode(),
                 certificate.getTitle(), certificate.getRecipientName(), certificate.getIssuerName(),
                 certificate.getIssuedAt(), certificate.getExpiresAt(), message,
-                certificate.getContentHash(), certificate.getBlockchainTxHash(), blockchainStatus);
+                certificate.getContentHash(), certificate.getBlockchainTxHash(), blockchainStatus,
+                certificate.getRevokedAt(), certificate.getRevocationReason());
     }
 }
