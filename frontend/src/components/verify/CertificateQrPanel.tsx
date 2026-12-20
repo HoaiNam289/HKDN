@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Download, ExternalLink, QrCode } from 'lucide-react';
 import { getCertificateQrByCode } from '../../services/verification';
+import CertificateVerificationStatsCard from './CertificateVerificationStats';
 
 interface CertificateQrPanelProps {
   /** Ma chung chi (vd: CERT-TEST-002). Ma QR chua dung ma nay. */
@@ -91,6 +92,8 @@ export const CertificateQrPanel: React.FC<CertificateQrPanelProps> = ({ code }) 
           </div>
         </div>
       </div>
+
+      {code && <CertificateVerificationStatsCard code={code} />}
     </div>
   );
 };

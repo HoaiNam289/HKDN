@@ -217,3 +217,24 @@ export const verificationErrorMessage = (error: unknown): string => {
   }
   return CONNECTION_ERROR;
 };
+
+/** Thong ke xac thuc cua mot chung chi (khop voi CertificateVerificationStats.java). */
+export interface CertificateVerificationStats {
+  code: string;
+  total: number;
+  valid: number;
+  lastVerifiedAt: string | null;
+  recent: VerificationLog[];
+}
+
+/** So lan chung chi duoc tra cuu va cac luot gan nhat (chi Admin va Can bo dao tao). */
+export const getCertificateVerificationStats = async (
+  code: string,
+  signal?: AbortSignal,
+): Promise<CertificateVerificationStats> => {
+  const { data } = await api.get<CertificateVerificationStats>(
+    `/issuer/verifications/certificates/${encodeURIComponent(code)}`,
+    { signal },
+  );
+  return data;
+};
