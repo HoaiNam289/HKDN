@@ -20,7 +20,6 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [forgotMessage, setForgotMessage] = useState('')
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -59,9 +58,8 @@ export default function LoginPage() {
       <form onSubmit={submit} className="space-y-5" noValidate>
         <Input label="Email" type="email" placeholder="you@example.com" value={email} onChange={(event) => setEmail(event.target.value)} icon={<Mail className="w-5 h-5" />} required autoComplete="email" />
         <Input label="Mật khẩu" type={showPassword ? 'text' : 'password'} placeholder="Nhập mật khẩu" value={password} onChange={(event) => setPassword(event.target.value)} icon={<Lock className="w-5 h-5" />} rightIcon={showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />} onRightIconClick={() => setShowPassword((value) => !value)} required autoComplete="current-password" />
-        <button type="button" className="text-sm text-blue-700 hover:underline" onClick={() => setForgotMessage('Tính năng khôi phục mật khẩu chưa được triển khai.')}>Quên mật khẩu?</button>
-        {forgotMessage && <p className="text-xs text-amber-700">{forgotMessage}</p>}
-        <Button type="submit" size="lg" className="w-full justify-center auth-submit" isLoading={loading}><span>Đăng nhập</span><ArrowRight className="w-4 h-4" /></Button>
+        <Link to="/forgot-password" className="text-sm text-blue-700 hover:underline">Quên mật khẩu?</Link>
+        <Button type="submit" size="lg" icon={<ArrowRight className="w-4 h-4" />} className="w-full justify-center auth-submit" isLoading={loading}>Đăng nhập</Button>
       </form>
       <p className="mt-8 text-center text-sm text-slate-600">Chưa có tài khoản? <Link to="/register" className="font-semibold text-blue-700 hover:underline">Đăng ký ngay</Link></p>
     </div></section>

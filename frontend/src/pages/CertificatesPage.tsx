@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import {
   Plus,
   Search,
@@ -16,17 +16,19 @@ import {
 } from 'lucide-react';
 
 import type { Certificate } from '../types/types';
-import { mockCertificates } from '../data/mockCertificates';
+import { createCertificate, issueCertificate, listCertificates, retryCertificateBlockchain, revokeCertificate, toUiCertificate } from '../services/certificates';
 import PageHeader from '../components/common/PageHeader';
 import StatusBadge from '../components/common/StatusBadge';
 import Button from '../components/common/Button';
 import Input from '../components/common/Input';
 import Modal from '../components/common/Modal';
 import CertificateCard from '../components/certificates/CertificateCard';
+import CertificateQrPanel from '../components/verify/CertificateQrPanel';
 
 export const CertificatesPage: React.FC = () => {
-  // Local state for certificates list initialized from mockCertificates
-  const [certificates, setCertificates] = useState<Certificate[]>(mockCertificates);
+  const [certificates, setCertificates] = useState<Certificate[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [apiError, setApiError] = useState('');
 
   // Filters state
   const [searchQuery, setSearchQuery] = useState('');
@@ -50,6 +52,24 @@ export const CertificatesPage: React.FC = () => {
 
   // Copy hash helper state
   const [copiedTx, setCopiedTx] = useState(false);
+  const [actionId, setActionId] = useState<string | null>(null);
+
+  const loadCertificates = async () => {
+    setLoading(true);
+    try {
+      const page = await listCertificates({ page: 0, size: 100 });
+      setCertificates(page.content.map(toUiCertificate));
+      setApiError('');
+    } catch {
+      setApiError('Không thể tải danh sách chứng chỉ từ máy chủ.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Load the external API data once when the page mounts.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { void loadCertificates(); }, []);
 
   // Filtered certificates calculation
   const filteredCertificates = useMemo(() => {
@@ -132,13 +152,42 @@ export const CertificatesPage: React.FC = () => {
             Đã thu hồi
           </StatusBadge>
         );
+      case 'expired':
+        return (
+          <StatusBadge status="danger" dot>
+            Đã hết hạn
+          </StatusBadge>
+        );
+      case 'failed':
+        return (
+          <StatusBadge status="danger" dot>
+            Lỗi Blockchain
+          </StatusBadge>
+        );
       default:
         return <StatusBadge status="default">{status}</StatusBadge>;
     }
   };
 
+  const handleIssue = async (certificate: Certificate, retry: boolean) => {
+    const action = retry ? 'thử lại ghi Blockchain' : 'phát hành chứng chỉ';
+    if (!window.confirm(`Bạn có chắc muốn ${action} "${certificate.title}"?`)) return;
+    setActionId(certificate.id);
+    try {
+      const response = retry
+        ? await retryCertificateBlockchain(certificate.id)
+        : await issueCertificate(certificate.id);
+      setCertificates((current) => current.map((item) => item.id === response.id ? toUiCertificate(response) : item));
+      setApiError('');
+    } catch {
+      setApiError(`Không thể ${action}. Kiểm tra cấu hình chữ ký, Blockchain và quyền truy cập.`);
+    } finally {
+      setActionId(null);
+    }
+  };
+
   // Handle Create Certificate submit
-  const handleCreateSubmit = (e: React.FormEvent) => {
+  const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     const errors: { title?: string; holderName?: string; holderEmail?: string } = {};
@@ -159,27 +208,20 @@ export const CertificatesPage: React.FC = () => {
       return;
     }
 
-    // Generate simulated certificate (Local State only)
-    const newIdNum = certificates.length + 1;
-    const certCode = `CERT-2024-${String(newIdNum).padStart(3, '0')}`;
-    const randomHex = Array.from({ length: 64 }, () =>
-      Math.floor(Math.random() * 16).toString(16)
-    ).join('');
-
-    const newCertificate: Certificate = {
-      id: `cert-${Date.now()}`,
-      certificateCode: certCode,
-      title: formTitle.trim(),
-      holderName: formHolderName.trim(),
-      holderEmail: formHolderEmail.trim(),
-      issuerName: 'Trường Đại học Bách Khoa EduCertify',
-      issueDate: new Date().toISOString().split('T')[0],
-      status: 'verified',
-      description: formDescription.trim() || undefined,
-      txHash: `0x${randomHex}`,
-    };
-
-    setCertificates([newCertificate, ...certificates]);
+    try {
+      const created = await createCertificate({
+        code: `CERT-${new Date().getFullYear()}-${Date.now()}`,
+        title: formTitle.trim(),
+        recipientName: formHolderName.trim(),
+        recipientEmail: formHolderEmail.trim(),
+        issuerName: 'EduCertify',
+        description: formDescription.trim() || undefined,
+      });
+      setCertificates((current) => [toUiCertificate(created), ...current]);
+    } catch {
+      setApiError('Không thể tạo chứng chỉ. Kiểm tra quyền và dữ liệu nhập.');
+      return;
+    }
 
     // Reset form and close modal
     setFormTitle('');
@@ -191,15 +233,16 @@ export const CertificatesPage: React.FC = () => {
   };
 
   // Handle Revoke Confirmation
-  const handleConfirmRevoke = () => {
+  const handleConfirmRevoke = async () => {
     if (!certToRevoke) return;
-
-    setCertificates((prev) =>
-      prev.map((c) =>
-        c.id === certToRevoke.id ? { ...c, status: 'revoked' } : c
-      )
-    );
-
+    const reason = window.prompt('Lý do thu hồi chứng chỉ:', 'Theo yêu cầu của đơn vị cấp')?.trim();
+    if (!reason) return;
+    try {
+      const revoked = await revokeCertificate(certToRevoke.id, reason);
+      setCertificates((prev) => prev.map((c) => c.id === revoked.id ? toUiCertificate(revoked) : c));
+    } catch {
+      setApiError('Không thể thu hồi chứng chỉ.');
+    }
     setCertToRevoke(null);
   };
 
@@ -218,7 +261,7 @@ export const CertificatesPage: React.FC = () => {
           <div className="flex items-center gap-3">
             <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
               <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-              Dữ liệu minh họa
+              Dữ liệu từ API
             </span>
             <Button
               variant="primary"
@@ -297,10 +340,12 @@ export const CertificatesPage: React.FC = () => {
         {/* Sub-bar: Counter & Illustrative notice */}
         <div className="mt-4 pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between text-xs text-slate-500 gap-2">
           <div>
+            {apiError && <p className="mb-2 text-sm text-red-600">{apiError}</p>}
+            {loading && <p className="mb-2 text-sm text-slate-500">Đang tải dữ liệu...</p>}
             Hiển thị <span className="font-semibold text-slate-800">{filteredCertificates.length}</span> / {certificates.length} chứng chỉ
           </div>
           <div className="italic text-slate-400">
-            Hệ thống quản lý dữ liệu minh họa EduCertify
+            Hệ thống quản lý dữ liệu trực tiếp từ máy chủ EduCertify
           </div>
         </div>
       </div>
@@ -334,7 +379,11 @@ export const CertificatesPage: React.FC = () => {
             <tbody className="divide-y divide-slate-100">
               {filteredCertificates.length > 0 ? (
                 filteredCertificates.map((cert) => {
-                  const isRevoked = cert.status.toLowerCase() === 'revoked';
+                  const workflowStatus = cert.workflowStatus?.toUpperCase();
+                  const isRevoked = workflowStatus === 'REVOKED';
+                  const canIssue = workflowStatus === 'DRAFT';
+                  const canRetry = workflowStatus === 'PENDING_BLOCKCHAIN';
+                  const canRevoke = workflowStatus === 'ISSUED';
 
                   return (
                     <tr
@@ -398,7 +447,33 @@ export const CertificatesPage: React.FC = () => {
                             <span>Xem</span>
                           </button>
 
-                          {!isRevoked ? (
+                          {canIssue && (
+                            <button
+                              type="button"
+                              disabled={actionId === cert.id}
+                              onClick={() => void handleIssue(cert, false)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-600 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                              title="Phát hành chứng chỉ"
+                            >
+                              <Award className="w-3.5 h-3.5" />
+                              <span>Phát hành</span>
+                            </button>
+                          )}
+
+                          {canRetry && (
+                            <button
+                              type="button"
+                              disabled={actionId === cert.id}
+                              onClick={() => void handleIssue(cert, true)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-amber-600 hover:text-amber-700 hover:bg-amber-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                              title="Thử lại Blockchain"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              <span>Thử lại</span>
+                            </button>
+                          )}
+
+                          {canRevoke ? (
                             <button
                               type="button"
                               onClick={() => setCertToRevoke(cert)}
@@ -408,11 +483,11 @@ export const CertificatesPage: React.FC = () => {
                               <Ban className="w-3.5 h-3.5" />
                               <span>Thu hồi</span>
                             </button>
-                          ) : (
+                          ) : isRevoked ? (
                             <span className="text-xs text-slate-400 px-2.5 py-1 italic">
                               Đã thu hồi
                             </span>
-                          )}
+                          ) : null}
                         </div>
                       </td>
                     </tr>
@@ -482,7 +557,7 @@ export const CertificatesPage: React.FC = () => {
         <form onSubmit={handleCreateSubmit} className="space-y-4">
           <p className="text-xs text-slate-500 mb-2">
             Điền các thông tin cần thiết để khởi tạo văn bằng chứng chỉ số.
-            Hệ thống sẽ cấp mã định danh và mô phỏng giao dịch ghi lên sổ cái EduCertify.
+            Hệ thống sẽ cấp mã định danh và lưu chứng chỉ ở trạng thái bản nháp trước khi phát hành.
           </p>
 
           {/* Tên chứng chỉ */}
@@ -673,6 +748,9 @@ export const CertificatesPage: React.FC = () => {
                 )}
               </dl>
             </div>
+
+            {/* Ma QR xac thuc (phan Chu ky so & xac thuc) */}
+            <CertificateQrPanel code={selectedCertificate.certificateCode || selectedCertificate.code || ''} />
           </div>
         </Modal>
       )}

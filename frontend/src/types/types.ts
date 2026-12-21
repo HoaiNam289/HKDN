@@ -21,6 +21,9 @@ export interface Certificate {
   expiryDate?: string;
   expirationDate?: string;
   status: CertificateStatus | string;
+  workflowStatus?: string;
+  blockchainStatus?: string;
+  blockchainError?: string;
   txHash?: string;
   blockchainHash?: string;
   blockchainNetwork?: string;
@@ -66,6 +69,12 @@ export interface Material {
   description?: string;
   fileUrl?: string;
   txHash?: string;
+  reviewStatus?: 'PENDING' | 'APPROVED' | 'REJECTED';
+  materialStatus?: 'ACTIVE' | 'ARCHIVED';
+  rejectReason?: string;
+  subjectName?: string;
+  materialTypeName?: string;
+  latestVersionId?: string;
 }
 
 export interface LearningMaterial {

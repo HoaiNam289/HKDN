@@ -17,6 +17,10 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     boolean existsByEmailIgnoreCase(String email);
 
+    boolean existsByEmailIgnoreCaseAndIdNot(String email, UUID id);
+
+    long countByEnabledTrueAndLockedFalse();
+
     @Query("select count(u) > 0 from User u join u.roles r where r.code = :roleCode")
     boolean existsByRoleCode(@Param("roleCode") String roleCode);
 

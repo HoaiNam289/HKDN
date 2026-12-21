@@ -61,7 +61,14 @@ public class SecurityConfig {
                 .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authenticationProvider(authenticationProvider)
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/api/health", "/api/auth/login", "/api/auth/register", "/api/public/**").permitAll()
+                .requestMatchers(
+                    "/api/health",
+                    "/api/auth/login",
+                    "/api/auth/register",
+                    "/api/auth/password-reset/request",
+                    "/api/auth/password-reset/confirm",
+                    "/api/public/**"
+                ).permitAll()
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers("/api/issuer/**").hasAnyRole("ADMIN", "ISSUER")
                 .requestMatchers("/api/student/**").hasAnyRole("ADMIN", "ISSUER", "STUDENT")

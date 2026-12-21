@@ -14,7 +14,11 @@ import MyMaterialsPage from './pages/MyMaterialsPage'
 import MaterialDetailPage from './pages/MaterialDetailPage'
 import UsersPage from './pages/UsersPage'
 import VerifyPage from './pages/VerifyPage'
+import VerificationHistoryPage from './pages/VerificationHistoryPage'
 import RegisterPage from './pages/RegisterPage'
+import ForgotPasswordPage from './pages/ForgotPasswordPage'
+import ResetPasswordPage from './pages/ResetPasswordPage'
+import TermsPage from './pages/TermsPage'
 import { AuthProvider } from './auth/AuthContext'
 import { RequireAuth, RequireRole } from './auth/RouteGuards'
 
@@ -24,6 +28,7 @@ import StudentDashboard from './pages/user/StudentDashboard'
 import MyCertificates from './pages/user/MyCertificates'
 import MaterialLibrary from './pages/user/MaterialLibrary'
 import UserProfile from './pages/user/UserProfile'
+import IssuerDashboardPage from './pages/IssuerDashboardPage'
 
 function App() {
   return (
@@ -33,6 +38,8 @@ function App() {
         {/* ========== Trang đăng nhập ========== */}
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
 
         {/* ========== Trang xác thực công khai (giữ nguyên) ========== */}
         <Route path="/verify" element={<VerifyPage />} />
@@ -40,6 +47,16 @@ function App() {
         {/* ========== Trang chủ người dùng (công khai) ========== */}
         <Route element={<UserLayout />}>
           <Route path="/home" element={<HomePage />} />
+          <Route path="/terms" element={<TermsPage />} />
+        </Route>
+
+        {/* Hồ sơ cá nhân dùng chung cho mọi vai trò; role không nằm trong payload cập nhật. */}
+        <Route element={<RequireAuth />}>
+          <Route element={<RequireRole roles={['STUDENT', 'ISSUER', 'ADMIN']} />}>
+            <Route path="/profile" element={<UserLayout />}>
+              <Route index element={<UserProfile />} />
+            </Route>
+          </Route>
         </Route>
 
         {/* ========== Thư viện & Chi tiết học liệu (mọi vai trò đã đăng nhập) ========== */}
@@ -75,12 +92,25 @@ function App() {
 
         {/* ========== Admin Dashboard (giữ nguyên) ========== */}
         <Route element={<RequireAuth />}>
+          <Route element={<RequireRole roles={['ISSUER']} />}>
+            <Route path="/issuer" element={<UserLayout />}>
+              <Route index element={<Navigate to="dashboard" replace />} />
+              <Route path="dashboard" element={<IssuerDashboardPage />} />
+              <Route path="certificates" element={<CertificatesPage />} />
+              <Route path="materials" element={<MaterialsPage />} />
+              <Route path="verifications" element={<VerificationHistoryPage />} />
+            </Route>
+          </Route>
+        </Route>
+
+        <Route element={<RequireAuth />}>
           <Route element={<RequireRole roles={['ADMIN']} />}>
             <Route path="/dashboard" element={<DashboardLayout />}>
               <Route index element={<DashboardPage />} />
               <Route path="certificates" element={<CertificatesPage />} />
               <Route path="materials" element={<MaterialsPage />} />
               <Route path="users" element={<UsersPage />} />
+              <Route path="verifications" element={<VerificationHistoryPage />} />
             </Route>
           </Route>
         </Route>

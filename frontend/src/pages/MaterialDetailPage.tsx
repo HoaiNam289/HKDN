@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   BookOpen,
@@ -46,6 +46,8 @@ const formatDateTime = (dateStr?: string | null): string => {
 export const MaterialDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
+  const libraryPath = location.state?.from === '/student/materials' ? '/student/materials' : '/materials';
 
   const [material, setMaterial] = useState<MaterialDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -61,11 +63,13 @@ export const MaterialDetailPage: React.FC = () => {
       .then((data) => {
         if (active) {
           setMaterial(data);
+          setIntegrityMessage(null);
           setError('');
         }
       })
       .catch(() => {
         if (active) {
+          setMaterial(null);
           setError('Không thể tải thông tin chi tiết học liệu.');
         }
       })
@@ -79,6 +83,7 @@ export const MaterialDetailPage: React.FC = () => {
 
   const handleDownloadLatest = async () => {
     if (!material?.latestVersion) return;
+    setError('');
     setDownloading(true);
     try {
       await materialService.downloadLatest(
@@ -93,6 +98,7 @@ export const MaterialDetailPage: React.FC = () => {
   };
 
   const handleDownloadVersion = async (ver: MaterialVersionResponse) => {
+    setError('');
     try {
       await materialService.downloadVersion(ver.id, ver.originalFilename);
     } catch {
@@ -104,16 +110,16 @@ export const MaterialDetailPage: React.FC = () => {
     if (!material?.latestVersion) return;
     if (material.latestVersion.signatureId) {
       setIntegrityMessage(
-        `Đã đối chiếu chữ ký số (ID: ${material.latestVersion.signatureId}) và mã băm SHA-256: ${material.latestVersion.contentHash}`
+        `Mã chữ ký đã lưu: ${material.latestVersion.signatureId}. SHA-256: ${material.latestVersion.contentHash}`
       );
     } else {
       setIntegrityMessage(
-        `Tệp hiện có mã băm SHA-256: ${material.latestVersion.contentHash} (Chưa gắn chữ ký số RSA — sẽ tích hợp xác thực chữ ký ở Buổi 12).`
+        `Mã băm SHA-256 đã lưu: ${material.latestVersion.contentHash}. Tệp chưa có chữ ký số.`
       );
     }
   };
 
-  if (loading) {
+  if (loading || (material && material.id !== id)) {
     return (
       <div className="max-w-5xl mx-auto px-4 py-12 text-center text-sm text-slate-500">
         Đang tải thông tin học liệu...
@@ -121,18 +127,18 @@ export const MaterialDetailPage: React.FC = () => {
     );
   }
 
-  if (error || !material) {
+  if (!material) {
     return (
       <div className="max-w-5xl mx-auto px-4 py-12 space-y-4">
         <Button
           variant="secondary"
           size="sm"
           icon={<ArrowLeft className="w-4 h-4" />}
-          onClick={() => navigate(-1)}
+          onClick={() => navigate(libraryPath)}
         >
           Quay lại
         </Button>
-        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
           {error || 'Không tìm thấy học liệu.'}
         </div>
       </div>
@@ -141,12 +147,13 @@ export const MaterialDetailPage: React.FC = () => {
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <div className="flex items-center justify-between gap-4">
         <Button
           variant="secondary"
           size="sm"
           icon={<ArrowLeft className="w-4 h-4" />}
-          onClick={() => navigate(-1)}
+          onClick={() => navigate(libraryPath)}
         >
           Quay lại thư viện
         </Button>
@@ -206,7 +213,7 @@ export const MaterialDetailPage: React.FC = () => {
                   icon={<ShieldCheck className="w-4 h-4" />}
                   onClick={handleCheckIntegrity}
                 >
-                  Kiểm tra toàn vẹn
+                  Xem mã băm
                 </Button>
                 <Button
                   variant="primary"

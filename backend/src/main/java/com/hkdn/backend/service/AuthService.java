@@ -40,6 +40,10 @@ public class AuthService {
         userManagementService.changePassword(id, request);
     }
 
+    public UserResponse updateProfile(java.util.UUID id, com.hkdn.backend.dto.UserProfileUpdateRequest request) {
+        return userManagementService.updateProfile(id, request);
+    }
+
     @Transactional
     public UserResponse register(com.hkdn.backend.dto.RegisterRequest request) {
         return userManagementService.register(request);
