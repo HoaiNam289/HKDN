@@ -102,6 +102,15 @@ public class MaterialService {
         if (title == null || title.isBlank()) {
             throw new BusinessException("Tiêu đề học liệu không được để trống");
         }
+        if (title.trim().length() > 255) {
+            throw new BusinessException("Tiêu đề học liệu tối đa 255 ký tự");
+        }
+        if (author != null && author.trim().length() > 255) {
+            throw new BusinessException("Tên tác giả tối đa 255 ký tự");
+        }
+        if (subject != null && subject.trim().length() > 120) {
+            throw new BusinessException("Tên môn học tối đa 120 ký tự");
+        }
         validateUploadFile(file);
         User actor = users.findWithRolesById(actorId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản người đăng"));

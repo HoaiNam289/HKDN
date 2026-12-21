@@ -88,6 +88,14 @@ const MaterialEditForm: React.FC<{
       setError('Tiêu đề học liệu không được để trống.');
       return;
     }
+    if (title.trim().length > 255) {
+      setError('Tiêu đề học liệu tối đa 255 ký tự.');
+      return;
+    }
+    if (author.trim().length > 255) {
+      setError('Tên tác giả tối đa 255 ký tự.');
+      return;
+    }
     setSaving(true);
     try {
       const updated = await materialService.update(material.id, {
@@ -261,12 +269,14 @@ const MaterialUploadVersionForm: React.FC<{
     }
   };
 
+  const nextVersion = (material.latestVersion?.versionNumber ?? 0) + 1;
+
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <p className="text-sm text-slate-600">
         Phiên bản tiếp theo sẽ được đánh số{' '}
         <strong className="font-mono text-slate-900">
-          v{material.currentVersion}
+          v{nextVersion}
         </strong>
         .
       </p>
@@ -332,7 +342,7 @@ const MaterialUploadVersionForm: React.FC<{
           icon={<Upload className="w-4 h-4" />}
           isLoading={uploading}
         >
-          Tải lên v{material.currentVersion}
+          Tải lên v{nextVersion}
         </Button>
       </div>
     </form>

@@ -555,7 +555,7 @@ export const MaterialsPage: React.FC = () => {
                                 </Button>
                               )}
                               {item.status === 'ACTIVE' &&
-                                item.reviewStatus !== 'APPROVED' && (
+                                item.reviewStatus === 'PENDING' && (
                                   <Button
                                     variant="ghost"
                                     size="sm"
@@ -569,7 +569,7 @@ export const MaterialsPage: React.FC = () => {
                                   </Button>
                                 )}
                               {item.status === 'ACTIVE' &&
-                                item.reviewStatus !== 'REJECTED' && (
+                                item.reviewStatus === 'PENDING' && (
                                   <Button
                                     variant="ghost"
                                     size="sm"
