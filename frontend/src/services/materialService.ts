@@ -1,6 +1,12 @@
 import api from './api';
-import type { ApiMaterial, ApiMaterialVersion } from './materials';
+import type {
+  ApiMaterial,
+  ApiMaterialVersion,
+  MaterialReviewStatus,
+  MaterialStatus,
+} from './materials';
 
+export type { MaterialReviewStatus, MaterialStatus };
 export type MaterialResponse = ApiMaterial;
 export type MaterialVersionResponse = ApiMaterialVersion;
 
@@ -185,6 +191,13 @@ export const materialService = {
   async getDetail(id: string): Promise<MaterialDetailResponse> {
     const response = await api.get<MaterialDetailResponse>(`/materials/${id}`);
     return response.data;
+  },
+
+  async fetchLatestFile(id: string, filename: string): Promise<File> {
+    const response = await api.get<Blob>(`/materials/${id}/download`, {
+      responseType: 'blob',
+    });
+    return new File([response.data], filename, { type: 'application/pdf' });
   },
 
   async downloadLatest(id: string, fallbackFilename: string): Promise<void> {
