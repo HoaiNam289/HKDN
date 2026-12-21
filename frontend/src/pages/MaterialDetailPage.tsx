@@ -17,6 +17,10 @@ import {
   type MaterialDetailResponse,
   type MaterialVersionResponse,
 } from '../services/materialService';
+import {
+  verifyMaterial,
+  type MaterialVerificationResult,
+} from '../services/verification';
 import Button from '../components/common/Button';
 import StatusBadge from '../components/common/StatusBadge';
 
@@ -53,7 +57,9 @@ export const MaterialDetailPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [downloading, setDownloading] = useState(false);
-  const [integrityMessage, setIntegrityMessage] = useState<string | null>(null);
+  const [verifying, setVerifying] = useState(false);
+  const [integrityResult, setIntegrityResult] =
+    useState<MaterialVerificationResult | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -63,7 +69,7 @@ export const MaterialDetailPage: React.FC = () => {
       .then((data) => {
         if (active) {
           setMaterial(data);
-          setIntegrityMessage(null);
+          setIntegrityResult(null);
           setError('');
         }
       })
@@ -106,16 +112,21 @@ export const MaterialDetailPage: React.FC = () => {
     }
   };
 
-  const handleCheckIntegrity = () => {
+  const handleCheckIntegrity = async () => {
     if (!material?.latestVersion) return;
-    if (material.latestVersion.signatureId) {
-      setIntegrityMessage(
-        `Mã chữ ký đã lưu: ${material.latestVersion.signatureId}. SHA-256: ${material.latestVersion.contentHash}`
+    setError('');
+    setVerifying(true);
+    try {
+      const file = await materialService.fetchLatestFile(
+        material.id,
+        material.latestVersion.originalFilename
       );
-    } else {
-      setIntegrityMessage(
-        `Mã băm SHA-256 đã lưu: ${material.latestVersion.contentHash}. Tệp chưa có chữ ký số.`
-      );
+      const result = await verifyMaterial(file);
+      setIntegrityResult(result);
+    } catch {
+      setError('Không thể kiểm tra chữ ký số của học liệu.');
+    } finally {
+      setVerifying(false);
     }
   };
 
@@ -211,9 +222,10 @@ export const MaterialDetailPage: React.FC = () => {
                   variant="secondary"
                   size="md"
                   icon={<ShieldCheck className="w-4 h-4" />}
-                  onClick={handleCheckIntegrity}
+                  isLoading={verifying}
+                  onClick={() => void handleCheckIntegrity()}
                 >
-                  Xem mã băm
+                  Kiểm tra toàn vẹn
                 </Button>
                 <Button
                   variant="primary"
@@ -229,9 +241,38 @@ export const MaterialDetailPage: React.FC = () => {
           </div>
         </div>
 
-        {integrityMessage && (
-          <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-800 font-mono break-all">
-            {integrityMessage}
+        {integrityResult && (
+          <div
+            role="status"
+            className={`rounded-xl border px-4 py-3 text-xs space-y-1 ${
+              integrityResult.status === 'VALID' &&
+              integrityResult.signatureValid
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                : integrityResult.status === 'UNSIGNED' ||
+                    integrityResult.status === 'PENDING'
+                  ? 'border-amber-200 bg-amber-50 text-amber-800'
+                  : 'border-red-200 bg-red-50 text-red-800'
+            }`}
+          >
+            <p className="font-semibold text-sm">
+              {integrityResult.status === 'VALID' &&
+              integrityResult.signatureValid
+                ? 'Xác thực toàn vẹn thành công (Chữ ký số RSA hợp lệ)'
+                : `Trạng thái xác thực: ${integrityResult.status}`}
+            </p>
+            <p>{integrityResult.message}</p>
+            {integrityResult.signedBy && (
+              <p>
+                Người ký duyệt: <strong>{integrityResult.signedBy}</strong>
+                {integrityResult.signedAt &&
+                  ` · Lúc ${formatDateTime(integrityResult.signedAt)}`}
+              </p>
+            )}
+            {integrityResult.contentHash && (
+              <p className="font-mono break-all">
+                SHA-256: {integrityResult.contentHash}
+              </p>
+            )}
           </div>
         )}
 

@@ -1,6 +1,12 @@
 import api from './api';
-import type { ApiMaterial, ApiMaterialVersion } from './materials';
+import type {
+  ApiMaterial,
+  ApiMaterialVersion,
+  MaterialReviewStatus,
+  MaterialStatus,
+} from './materials';
 
+export type { MaterialReviewStatus, MaterialStatus };
 export type MaterialResponse = ApiMaterial;
 export type MaterialVersionResponse = ApiMaterialVersion;
 
@@ -27,10 +33,20 @@ export interface UploadMaterialPayload {
   file: File;
 }
 
+export interface UpdateMaterialPayload {
+  title: string;
+  author?: string;
+  description?: string;
+  subjectId?: string;
+  materialTypeId?: string;
+}
+
 export interface MaterialFilterParams {
   q?: string;
   subjectId?: string;
   materialTypeId?: string;
+  reviewStatus?: MaterialReviewStatus | '';
+  status?: MaterialStatus | '';
   page?: number;
   size?: number;
 }
@@ -90,9 +106,98 @@ export const materialService = {
     return response.data;
   },
 
+  async listAll(
+    params?: MaterialFilterParams
+  ): Promise<MaterialPageResponse> {
+    const response = await api.get<MaterialPageResponse>('/materials', {
+      params: {
+        q: params?.q?.trim() || undefined,
+        subjectId: params?.subjectId || undefined,
+        materialTypeId: params?.materialTypeId || undefined,
+        reviewStatus: params?.reviewStatus || undefined,
+        status: params?.status || undefined,
+        page: params?.page ?? 0,
+        size: params?.size ?? 10,
+      },
+    });
+    return response.data;
+  },
+
+  async listMine(
+    params?: MaterialFilterParams
+  ): Promise<MaterialPageResponse> {
+    const response = await api.get<MaterialPageResponse>('/materials/my', {
+      params: {
+        q: params?.q?.trim() || undefined,
+        subjectId: params?.subjectId || undefined,
+        materialTypeId: params?.materialTypeId || undefined,
+        reviewStatus: params?.reviewStatus || undefined,
+        page: params?.page ?? 0,
+        size: params?.size ?? 10,
+      },
+    });
+    return response.data;
+  },
+
+  async approve(id: string): Promise<MaterialResponse> {
+    const response = await api.post<MaterialResponse>(
+      `/materials/${id}/approve`
+    );
+    return response.data;
+  },
+
+  async reject(id: string, reason: string): Promise<MaterialResponse> {
+    const response = await api.post<MaterialResponse>(
+      `/materials/${id}/reject`,
+      { reason }
+    );
+    return response.data;
+  },
+
+  async archive(id: string): Promise<void> {
+    await api.post(`/materials/${id}/archive`);
+  },
+
+  async update(
+    id: string,
+    payload: UpdateMaterialPayload
+  ): Promise<MaterialResponse> {
+    const response = await api.patch<MaterialResponse>(
+      `/materials/${id}`,
+      payload
+    );
+    return response.data;
+  },
+
+  async uploadVersion(
+    id: string,
+    file: File
+  ): Promise<MaterialVersionResponse> {
+    const formData = new FormData();
+    formData.append('file', file);
+    const response = await api.post<MaterialVersionResponse>(
+      `/materials/${id}/versions`,
+      formData,
+      {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+        timeout: 30000,
+      }
+    );
+    return response.data;
+  },
+
   async getDetail(id: string): Promise<MaterialDetailResponse> {
     const response = await api.get<MaterialDetailResponse>(`/materials/${id}`);
     return response.data;
+  },
+
+  async fetchLatestFile(id: string, filename: string): Promise<File> {
+    const response = await api.get<Blob>(`/materials/${id}/download`, {
+      responseType: 'blob',
+    });
+    return new File([response.data], filename, { type: 'application/pdf' });
   },
 
   async downloadLatest(id: string, fallbackFilename: string): Promise<void> {

@@ -1,12 +1,19 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   BookOpen,
   CheckCircle2,
+  Download,
+  Edit,
+  Eye,
+  FilePlus2,
   FileText,
   FileUp,
   Layers,
   List,
+  Search,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
@@ -16,14 +23,19 @@ import {
 } from '../services/categoryService';
 import {
   materialService,
+  type MaterialPageResponse,
   type MaterialResponse,
+  type MaterialReviewStatus,
 } from '../services/materialService';
-import { listMaterials, resubmitMaterial, type ApiMaterial } from '../services/materials';
 import { useAuth } from '../auth/AuthContext';
 import Button from '../components/common/Button';
 import Input from '../components/common/Input';
 import PageHeader from '../components/common/PageHeader';
 import StatusBadge from '../components/common/StatusBadge';
+import {
+  MaterialEditModal,
+  MaterialUploadVersionModal,
+} from '../components/materials/MaterialEditAndVersionModals';
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 
@@ -33,6 +45,19 @@ const formatFileSize = (bytes: number): string => {
   const sizes = ['B', 'KB', 'MB', 'GB'];
   const i = Math.floor(Math.log(bytes) / Math.log(k));
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(2))} ${sizes[i]}`;
+};
+
+const formatDate = (dateStr?: string | null): string => {
+  if (!dateStr) return '—';
+  try {
+    return new Intl.DateTimeFormat('vi-VN', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    }).format(new Date(dateStr));
+  } catch {
+    return dateStr;
+  }
 };
 
 const extractErrorMessage = (error: unknown, fallback: string): string => {
@@ -52,14 +77,60 @@ const extractErrorMessage = (error: unknown, fallback: string): string => {
   return err?.response?.data?.error || fallback;
 };
 
+const renderReviewBadge = (status: MaterialReviewStatus) => {
+  switch (status) {
+    case 'APPROVED':
+      return (
+        <StatusBadge status="success" dot>
+          Đã duyệt
+        </StatusBadge>
+      );
+    case 'REJECTED':
+      return (
+        <StatusBadge status="danger" dot>
+          Bị từ chối
+        </StatusBadge>
+      );
+    default:
+      return (
+        <StatusBadge status="warning" dot>
+          Chờ duyệt
+        </StatusBadge>
+      );
+  }
+};
+
 export const MyMaterialsPage: React.FC = () => {
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<'upload' | 'list'>('upload');
+  const navigate = useNavigate();
+  const [activeTab, setActiveTab] = useState<'list' | 'upload'>('list');
 
   // Category dropdowns
   const [subjects, setSubjects] = useState<CategoryItem[]>([]);
   const [materialTypes, setMaterialTypes] = useState<CategoryItem[]>([]);
   const [loadingCategories, setLoadingCategories] = useState(true);
+
+  // My list states
+  const [listPage, setListPage] = useState<MaterialPageResponse>({
+    content: [],
+    number: 0,
+    size: 10,
+    totalElements: 0,
+    totalPages: 0,
+    first: true,
+    last: true,
+  });
+  const [listQuery, setListQuery] = useState('');
+  const [reviewFilter, setReviewFilter] = useState<MaterialReviewStatus | ''>('');
+  const [loadingList, setLoadingList] = useState(true);
+  const [listMessage, setListMessage] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [editingMaterial, setEditingMaterial] =
+    useState<MaterialResponse | null>(null);
+  const [versionMaterial, setVersionMaterial] =
+    useState<MaterialResponse | null>(null);
 
   // Upload form states
   const [title, setTitle] = useState('');
@@ -74,10 +145,6 @@ export const MyMaterialsPage: React.FC = () => {
   const [error, setError] = useState('');
   const [uploadedMaterial, setUploadedMaterial] =
     useState<MaterialResponse | null>(null);
-  const [myMaterials, setMyMaterials] = useState<ApiMaterial[]>([]);
-  const [loadingList, setLoadingList] = useState(false);
-  const [listError, setListError] = useState('');
-  const [actionId, setActionId] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -104,27 +171,86 @@ export const MyMaterialsPage: React.FC = () => {
     };
   }, []);
 
+  const loadMyList = useCallback(async () => {
+    try {
+      const data = await materialService.listMine({
+        q: listQuery,
+        reviewStatus: reviewFilter,
+        page: listPage.number,
+        size: listPage.size,
+      });
+      setListPage(data);
+    } catch (err) {
+      setListMessage({
+        type: 'error',
+        text: extractErrorMessage(err, 'Không thể tải danh sách học liệu của bạn.'),
+      });
+    } finally {
+      setLoadingList(false);
+    }
+  }, [listPage.number, listPage.size, listQuery, reviewFilter]);
+
   useEffect(() => {
     if (activeTab !== 'list') return;
     let active = true;
-    // The list tab owns this loading state while synchronizing with the API.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLoadingList(true);
-    void listMaterials({ page: 0, size: 100 })
-      .then((page) => {
-        if (active) {
-          setMyMaterials(page.content);
-          setListError('');
-        }
+    materialService
+      .listMine({
+        q: listQuery,
+        reviewStatus: reviewFilter,
+        page: listPage.number,
+        size: listPage.size,
       })
-      .catch(() => {
-        if (active) setListError('Không thể tải danh sách học liệu của bạn.');
+      .then((data) => {
+        if (active) setListPage(data);
+      })
+      .catch((err) => {
+        if (active) {
+          setListMessage({
+            type: 'error',
+            text: extractErrorMessage(err, 'Không thể tải danh sách học liệu của bạn.'),
+          });
+        }
       })
       .finally(() => {
         if (active) setLoadingList(false);
       });
-    return () => { active = false; };
-  }, [activeTab]);
+    return () => {
+      active = false;
+    };
+  }, [activeTab, listPage.number, listPage.size, listQuery, reviewFilter]);
+
+  const handleArchive = async (item: MaterialResponse) => {
+    if (!window.confirm(`Xác nhận ẩn học liệu "${item.title}"?`)) return;
+    try {
+      await materialService.archive(item.id);
+      setListMessage({
+        type: 'success',
+        text: `Đã ẩn học liệu "${item.title}".`,
+      });
+      setLoadingList(true);
+      await loadMyList();
+    } catch (err) {
+      setListMessage({
+        type: 'error',
+        text: extractErrorMessage(err, 'Không thể ẩn học liệu.'),
+      });
+    }
+  };
+
+  const handleDownload = async (item: MaterialResponse) => {
+    if (!item.latestVersion) return;
+    try {
+      await materialService.downloadLatest(
+        item.id,
+        item.latestVersion.originalFilename
+      );
+    } catch {
+      setListMessage({
+        type: 'error',
+        text: `Không thể tải xuống "${item.title}".`,
+      });
+    }
+  };
 
   const validateAndSelectFile = (selected: File | null) => {
     if (!selected) return;
@@ -168,7 +294,6 @@ export const MyMaterialsPage: React.FC = () => {
         file,
       });
       setUploadedMaterial(result);
-      setMyMaterials((current) => [result, ...current.filter((item) => item.id !== result.id)]);
       setTitle('');
       setDescription('');
       setFile(null);
@@ -185,33 +310,34 @@ export const MyMaterialsPage: React.FC = () => {
     }
   };
 
-  const handleResubmit = async (material: ApiMaterial) => {
-    if (!window.confirm(`Gửi lại học liệu "${material.title}" để duyệt?`)) return;
-    setActionId(material.id);
-    try {
-      const updated = await resubmitMaterial(material.id);
-      setMyMaterials((current) => current.map((item) => item.id === updated.id ? updated : item));
-      setListError('');
-    } catch {
-      setListError('Không thể gửi lại học liệu.');
-    } finally {
-      setActionId(null);
-    }
-  };
-
   return (
     <div className="w-full min-h-screen bg-[#F8FAFC] p-4 sm:p-6 lg:p-8 font-sans">
-      <div className="max-w-5xl mx-auto space-y-6">
+      <div className="max-w-6xl mx-auto space-y-6">
         <PageHeader
           title="Học liệu của tôi"
           description="Đăng tải tài liệu giảng dạy và theo dõi trạng thái phê duyệt"
+          action={
+            activeTab === 'list' ? (
+              <Button
+                variant="primary"
+                size="md"
+                icon={<Upload className="w-4 h-4" />}
+                onClick={() => setActiveTab('upload')}
+              >
+                Tải lên học liệu
+              </Button>
+            ) : undefined
+          }
         />
 
         {/* Tab Bar */}
         <div className="flex border-b border-slate-200 gap-6">
           <button
             type="button"
-            onClick={() => setActiveTab('list')}
+            onClick={() => {
+              setLoadingList(true);
+              setActiveTab('list');
+            }}
             className={`inline-flex items-center gap-2 pb-3 text-sm font-semibold border-b-2 transition-colors ${
               activeTab === 'list'
                 ? 'border-blue-600 text-blue-600'
@@ -235,7 +361,230 @@ export const MyMaterialsPage: React.FC = () => {
           </button>
         </div>
 
-        {activeTab === 'upload' ? (
+        {activeTab === 'list' ? (
+          <div className="space-y-4">
+            {listMessage && (
+              <div
+                role="status"
+                className={`rounded-xl border px-4 py-3 text-sm ${
+                  listMessage.type === 'success'
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                    : 'border-red-200 bg-red-50 text-red-700'
+                }`}
+              >
+                {listMessage.text}
+              </div>
+            )}
+
+            {/* Search & Review Status Filter */}
+            <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs flex flex-col sm:flex-row gap-3">
+              <div className="flex-1">
+                <Input
+                  placeholder="Tìm kiếm học liệu của tôi..."
+                  icon={<Search className="w-4 h-4 text-slate-400" />}
+                  value={listQuery}
+                  onChange={(e) => {
+                    setLoadingList(true);
+                    setListQuery(e.target.value);
+                    setListPage((prev) => ({ ...prev, number: 0 }));
+                  }}
+                />
+              </div>
+              <select
+                value={reviewFilter}
+                onChange={(e) => {
+                  setLoadingList(true);
+                  setReviewFilter(e.target.value as MaterialReviewStatus | '');
+                  setListPage((prev) => ({ ...prev, number: 0 }));
+                }}
+                className="rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-700 outline-none focus:border-blue-600"
+              >
+                <option value="">Tất cả trạng thái duyệt</option>
+                <option value="PENDING">Chờ duyệt</option>
+                <option value="APPROVED">Đã duyệt</option>
+                <option value="REJECTED">Bị từ chối</option>
+              </select>
+            </div>
+
+            {/* Table */}
+            <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+              <div className="px-6 py-4 border-b border-slate-100 flex items-center gap-2">
+                <FileText className="w-5 h-5 text-blue-600" />
+                <h2 className="font-semibold text-slate-900">
+                  Học liệu đã đăng
+                </h2>
+                <span className="text-xs text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
+                  {listPage.totalElements}
+                </span>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-slate-50 text-xs font-semibold text-slate-600">
+                    <tr>
+                      <th className="px-6 py-3">Tiêu đề & Tác giả</th>
+                      <th className="px-6 py-3">Môn học / Loại</th>
+                      <th className="px-6 py-3">Phiên bản</th>
+                      <th className="px-6 py-3">Trạng thái duyệt</th>
+                      <th className="px-6 py-3">Ngày đăng</th>
+                      <th className="px-6 py-3 text-right">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {loadingList ? (
+                      <tr>
+                        <td
+                          colSpan={6}
+                          className="px-6 py-12 text-center text-slate-500"
+                        >
+                          Đang tải danh sách học liệu...
+                        </td>
+                      </tr>
+                    ) : listPage.content.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={6}
+                          className="px-6 py-12 text-center text-slate-500"
+                        >
+                          Bạn chưa đăng tải học liệu nào phù hợp.
+                        </td>
+                      </tr>
+                    ) : (
+                      listPage.content.map((item) => (
+                        <tr key={item.id} className="hover:bg-slate-50">
+                          <td className="px-6 py-4">
+                            <p className="font-medium text-slate-900">
+                              {item.title}
+                            </p>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                              {item.author || item.ownerName || '—'}
+                            </p>
+                          </td>
+                          <td className="px-6 py-4 text-xs text-slate-600">
+                            <span className="block font-medium text-slate-800">
+                              {item.subjectName || item.subject || '—'}
+                            </span>
+                            {item.materialTypeName && (
+                              <span className="text-slate-500">
+                                {item.materialTypeName}
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-6 py-4 font-mono text-xs text-slate-600">
+                            {item.latestVersion
+                              ? `v${item.latestVersion.versionNumber}`
+                              : 'Chưa có tệp'}
+                          </td>
+                          <td className="px-6 py-4">
+                            <div className="space-y-1">
+                              {renderReviewBadge(item.reviewStatus)}
+                              {item.reviewStatus === 'REJECTED' &&
+                                item.rejectReason && (
+                                  <p className="text-xs text-red-600 max-w-xs">
+                                    Lý do: {item.rejectReason}
+                                  </p>
+                                )}
+                            </div>
+                          </td>
+                          <td className="px-6 py-4 text-xs text-slate-600">
+                            {formatDate(item.createdAt)}
+                          </td>
+                          <td className="px-6 py-4 text-right">
+                            <div className="flex justify-end gap-1">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                icon={<Eye className="w-4 h-4" />}
+                                onClick={() =>
+                                  navigate(`/materials/${item.id}`)
+                                }
+                              >
+                                Chi tiết
+                              </Button>
+                              {item.latestVersion && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  icon={<Download className="w-4 h-4" />}
+                                  onClick={() => void handleDownload(item)}
+                                >
+                                  Tải
+                                </Button>
+                              )}
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                icon={<Edit className="w-4 h-4" />}
+                                onClick={() => setEditingMaterial(item)}
+                              >
+                                Sửa
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                icon={<FilePlus2 className="w-4 h-4 text-blue-600" />}
+                                onClick={() => setVersionMaterial(item)}
+                              >
+                                Phiên bản mới
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                icon={
+                                  <Trash2 className="w-4 h-4 text-red-500" />
+                                }
+                                onClick={() => void handleArchive(item)}
+                              >
+                                Ẩn
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="px-6 py-4 border-t border-slate-100 flex items-center justify-between text-sm text-slate-500">
+                <span>
+                  Trang {listPage.totalPages ? listPage.number + 1 : 0} /{' '}
+                  {listPage.totalPages || 0}
+                </span>
+                <div className="flex gap-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={listPage.first || loadingList}
+                    onClick={() => {
+                      setLoadingList(true);
+                      setListPage((prev) => ({
+                        ...prev,
+                        number: prev.number - 1,
+                      }));
+                    }}
+                  >
+                    Trước
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={listPage.last || loadingList}
+                    onClick={() => {
+                      setLoadingList(true);
+                      setListPage((prev) => ({
+                        ...prev,
+                        number: prev.number + 1,
+                      }));
+                    }}
+                  >
+                    Sau
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : (
           <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-xs space-y-6">
             <div>
               <h2 className="text-lg font-semibold text-slate-900">
@@ -484,61 +833,38 @@ export const MyMaterialsPage: React.FC = () => {
               </div>
             </form>
           </div>
-        ) : (
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-              <div>
-                <h2 className="font-semibold text-slate-900">Học liệu đã đăng</h2>
-                <p className="text-xs text-slate-500 mt-1">Danh sách được tải trực tiếp từ máy chủ theo quyền sở hữu của bạn.</p>
-              </div>
-              <span className="text-xs text-slate-500">{myMaterials.length} tài liệu</span>
-            </div>
-            {listError && <div className="m-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{listError}</div>}
-            {loadingList ? (
-              <div className="p-10 text-center text-sm text-slate-500">Đang tải danh sách học liệu...</div>
-            ) : myMaterials.length === 0 ? (
-              <div className="p-10 text-center text-sm text-slate-500">Bạn chưa đăng học liệu nào.</div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-slate-50 text-xs text-slate-600">
-                    <tr>
-                      <th className="px-5 py-3">Tên học liệu</th>
-                      <th className="px-5 py-3">Phiên bản</th>
-                      <th className="px-5 py-3">Kích thước</th>
-                      <th className="px-5 py-3">Trạng thái</th>
-                      <th className="px-5 py-3">Lý do từ chối</th>
-                      <th className="px-5 py-3 text-right">Thao tác</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {myMaterials.map((material) => {
-                      const reviewBadge: 'success' | 'danger' | 'warning' = material.reviewStatus === 'APPROVED' ? 'success' : material.reviewStatus === 'REJECTED' ? 'danger' : 'warning';
-                      return (
-                        <tr key={material.id} className="hover:bg-slate-50/70">
-                          <td className="px-5 py-4">
-                            <p className="font-medium text-slate-900">{material.title}</p>
-                            <p className="text-xs text-slate-500 mt-1">{material.subjectName ?? material.subject ?? 'Chưa phân loại'} · {new Date(material.createdAt).toLocaleDateString('vi-VN')}</p>
-                          </td>
-                          <td className="px-5 py-4 font-mono text-xs text-slate-700">{material.latestVersion ? `v${material.latestVersion.versionNumber}` : '—'}</td>
-                          <td className="px-5 py-4 text-slate-600">{formatFileSize(material.latestVersion?.fileSize ?? 0)}</td>
-                          <td className="px-5 py-4"><StatusBadge status={reviewBadge} dot>{material.reviewStatus}</StatusBadge>{material.status === 'ARCHIVED' && <div className="text-xs text-slate-500 mt-1">ARCHIVED</div>}</td>
-                          <td className="px-5 py-4 max-w-xs text-xs text-red-700">{material.rejectReason ?? '—'}</td>
-                          <td className="px-5 py-4 text-right">
-                            {material.reviewStatus === 'REJECTED' && (
-                              <Button size="sm" variant="secondary" isLoading={actionId === material.id} onClick={() => void handleResubmit(material)}>Gửi lại duyệt</Button>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
         )}
       </div>
+
+      <MaterialEditModal
+        material={editingMaterial}
+        subjects={subjects}
+        materialTypes={materialTypes}
+        onClose={() => setEditingMaterial(null)}
+        onSaved={(updated) => {
+          setEditingMaterial(null);
+          setListMessage({
+            type: 'success',
+            text: `Đã cập nhật học liệu "${updated.title}".`,
+          });
+          setLoadingList(true);
+          void loadMyList();
+        }}
+      />
+
+      <MaterialUploadVersionModal
+        material={versionMaterial}
+        onClose={() => setVersionMaterial(null)}
+        onUploaded={(ver) => {
+          setVersionMaterial(null);
+          setListMessage({
+            type: 'success',
+            text: `Đã tải lên phiên bản mới v${ver.versionNumber} (${ver.originalFilename}).`,
+          });
+          setLoadingList(true);
+          void loadMyList();
+        }}
+      />
     </div>
   );
 };

@@ -97,7 +97,7 @@ function App() {
               <Route index element={<Navigate to="dashboard" replace />} />
               <Route path="dashboard" element={<IssuerDashboardPage />} />
               <Route path="certificates" element={<CertificatesPage />} />
-              <Route path="materials" element={<MaterialsPage />} />
+              <Route path="materials" element={<MyMaterialsPage />} />
               <Route path="verifications" element={<VerificationHistoryPage />} />
             </Route>
           </Route>

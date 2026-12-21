@@ -181,6 +181,13 @@ public class MaterialController {
                 .body(new ByteArrayResource(f.bytes()));
     }
 
+    @PostMapping("/{id}/archive")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAnyRole('ADMIN','ISSUER')")
+    public void archivePost(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        service.archive(id, actorId(jwt), roles(jwt));
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("hasAnyRole('ADMIN','ISSUER')")
