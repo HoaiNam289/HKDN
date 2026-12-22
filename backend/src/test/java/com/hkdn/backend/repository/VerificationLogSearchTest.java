@@ -109,6 +109,19 @@ class VerificationLogSearchTest {
         assertEquals(2, history.countSince(ACTION, Instant.parse("2026-12-10T00:00:00Z")));
     }
 
+    @Test
+    void certificateQueriesMatchCodeIgnoringCaseNewestFirst() {
+        log("CERT-TEST-001", "method=PDF;status=UNVERIFIED", "10.0.0.5", "2026-12-12T03:00:00Z");
+        log("cert-test-001", "method=CODE;status=VALID", "10.0.0.6", "2026-12-15T03:00:00Z");
+
+        Page<VerificationLogRow> page = history.findByEntity(ACTION, "CERTIFICATE", "Cert-Test-001", PageRequest.of(0, 5));
+
+        assertEquals(3, page.getTotalElements());
+        assertEquals("10.0.0.6", page.getContent().get(0).ipAddress());
+        assertEquals(2, history.countByEntityAndDetails(ACTION, "CERTIFICATE", "CERT-TEST-001", "%;status=VALID"));
+        assertEquals(0, history.findByEntity(ACTION, "CERTIFICATE", "CERT-TEST-00", PageRequest.of(0, 5)).getTotalElements());
+    }
+
     private long count(VerificationLogFilter filter) {
         return search.count(ACTION, filter);
     }

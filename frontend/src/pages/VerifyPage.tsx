@@ -43,9 +43,11 @@ const formatFileSize = (bytes: number): string => {
 import { Loader2, AlertTriangle, XCircle, Clock } from 'lucide-react';
 import QrScanner from '../components/verify/QrScanner';
 import MaterialVerifyPanel from '../components/verify/MaterialVerifyPanel';
+import SigningKeyInfo from '../components/verify/SigningKeyInfo';
 import {
   verifyByCode,
   verifyByPdf,
+  verificationErrorMessage,
   type BlockchainStatus,
   type VerificationResult,
   type VerificationStatus,
@@ -155,8 +157,8 @@ export const VerifyPage: React.FC = () => {
     setShowTechnical(false);
     try {
       setResult(await request());
-    } catch {
-      setRequestError('Không kết nối được máy chủ xác thực. Vui lòng thử lại sau.');
+    } catch (error) {
+      setRequestError(verificationErrorMessage(error));
     } finally {
       setLoading(false);
     }
@@ -512,6 +514,22 @@ export const VerifyPage: React.FC = () => {
                   <div>
                     <p className="font-bold">{view.label}</p>
                     <p className="text-sm mt-0.5">{view.detail}</p>
+                    {result.status === 'REVOKED' && (result.revokedAt || result.revocationReason) && (
+                      <dl className="text-sm mt-2 space-y-0.5">
+                        {result.revokedAt && (
+                          <div>
+                            <dt className="inline font-semibold">Thời điểm thu hồi: </dt>
+                            <dd className="inline">{formatDateTime(result.revokedAt)}</dd>
+                          </div>
+                        )}
+                        {result.revocationReason && (
+                          <div>
+                            <dt className="inline font-semibold">Lý do: </dt>
+                            <dd className="inline break-words">{result.revocationReason}</dd>
+                          </div>
+                        )}
+                      </dl>
+                    )}
                   </div>
                 </div>
                 <button
@@ -642,6 +660,7 @@ export const VerifyPage: React.FC = () => {
                           {formatDateTime(result.issuedAt)}
                         </span>
                       </div>
+                      <SigningKeyInfo />
                       {showTechnical && result.contentHash && (
                         <div className="flex flex-col gap-1 pt-2">
                           <span className="text-slate-600">Mã băm lưu khi phát hành:</span>

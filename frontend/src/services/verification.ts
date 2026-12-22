@@ -1,3 +1,4 @@
+import axios from 'axios';
 import api from './api';
 
 /** Ket qua xac thuc tra ve tu backend (khop voi VerificationResponse.java). */
@@ -28,6 +29,10 @@ export interface VerificationResult {
   blockchainTxHash: string | null;
   /** Ket qua doi chieu Blockchain; null khi chung chi chua den buoc doi chieu. */
   blockchainStatus: BlockchainStatus | null;
+  /** Thoi diem thu hoi (chi co khi status = REVOKED). */
+  revokedAt: string | null;
+  /** Ly do thu hoi do don vi cap ghi (chi co khi status = REVOKED). */
+  revocationReason: string | null;
 }
 
 /** Ket qua xac thuc file hoc lieu (khop voi MaterialVerificationResponse.java). */
@@ -180,4 +185,56 @@ export const getCertificateQrByCode = async (
     if (status === 404) return null;
     throw error;
   }
+};
+
+/** Khoa ky so cong khai cua he thong (khop voi SigningKeyResponse.java). */
+export interface SigningKeyInfo {
+  configured: boolean;
+  keyId: string;
+  algorithm: string;
+  keySize: number | null;
+  fingerprint: string | null;
+  publicKeyPem: string | null;
+}
+
+/** Lay thong tin khoa ky so cong khai (khong can dang nhap). */
+export const getSigningKey = async (): Promise<SigningKeyInfo> => {
+  const { data } = await api.get<SigningKeyInfo>('/public/signing-key');
+  return data;
+};
+
+const CONNECTION_ERROR = 'Không kết nối được máy chủ xác thực. Vui lòng thử lại sau.';
+
+/**
+ * Thong bao loi cho nguoi dung khi xac thuc that bai. Loi 429 (xac thuc qua nhieu lan
+ * trong thoi gian ngan) cho biet can cho bao lau.
+ */
+export const verificationErrorMessage = (error: unknown): string => {
+  if (axios.isAxiosError(error) && error.response?.status === 429) {
+    const seconds = Number(error.response.headers?.['retry-after'] ?? error.response.data?.retryAfterSeconds);
+    const wait = Number.isFinite(seconds) && seconds > 0 ? `${seconds} giây` : 'ít phút';
+    return `Bạn đã xác thực quá nhiều lần trong thời gian ngắn. Vui lòng thử lại sau ${wait}.`;
+  }
+  return CONNECTION_ERROR;
+};
+
+/** Thong ke xac thuc cua mot chung chi (khop voi CertificateVerificationStats.java). */
+export interface CertificateVerificationStats {
+  code: string;
+  total: number;
+  valid: number;
+  lastVerifiedAt: string | null;
+  recent: VerificationLog[];
+}
+
+/** So lan chung chi duoc tra cuu va cac luot gan nhat (chi Admin va Can bo dao tao). */
+export const getCertificateVerificationStats = async (
+  code: string,
+  signal?: AbortSignal,
+): Promise<CertificateVerificationStats> => {
+  const { data } = await api.get<CertificateVerificationStats>(
+    `/issuer/verifications/certificates/${encodeURIComponent(code)}`,
+    { signal },
+  );
+  return data;
 };

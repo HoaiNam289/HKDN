@@ -5,6 +5,8 @@ import com.google.zxing.client.j2se.BufferedImageLuminanceSource;
 import com.google.zxing.common.HybridBinarizer;
 import com.google.zxing.qrcode.QRCodeReader;
 import com.hkdn.backend.entity.Certificate;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Test;
 
 import javax.imageio.ImageIO;
@@ -12,6 +14,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Instant;
 import java.util.HexFormat;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -81,6 +84,85 @@ class CertificateDocumentServiceTest {
         assertEquals('P', png[1]);
         assertEquals('N', png[2]);
         assertEquals('G', png[3]);
+    }
+
+    @Test
+    void newCertificateKeepsVietnameseCharacters() throws Exception {
+        Certificate certificate = certificate("CERT-VN-001");
+        certificate.setTitle("Chứng chỉ Khai thác Thư viện số");
+        certificate.setRecipientName("Mai Triệu Nhuần");
+        certificate.setIssuerName("Trung tâm Thông tin – Thư viện UTH");
+        certificate.setExpiresAt(Instant.parse("2027-12-31T10:00:00Z"));
+
+        String text = text(documents.pdf(certificate));
+
+        assertTrue(text.contains("CHỨNG NHẬN"), text);
+        assertTrue(text.contains("Mai Triệu Nhuần"), text);
+        assertTrue(text.contains("Chứng chỉ Khai thác Thư viện số"), text);
+        assertTrue(text.contains("Trung tâm Thông tin – Thư viện UTH"), text);
+        assertTrue(text.contains("31/12/2027"), text);
+    }
+
+    @Test
+    void vietnamesePdfIsIdenticalEachTime() throws Exception {
+        Certificate certificate = certificate("CERT-VN-002");
+        certificate.setRecipientName("Nguyễn Hoài Nam");
+
+        byte[] first = documents.pdf(certificate);
+        Thread.sleep(1100);
+        byte[] second = documents.pdf(certificate);
+
+        assertArrayEquals(first, second);
+    }
+
+    /** Chung chi phat hanh truoc khi co mau tieng Viet: ma bam da luu phai van khop. */
+    @Test
+    void issuedLegacyCertificateKeepsOldLayout() throws Exception {
+        Certificate certificate = certificate("CERT-TEST-002");
+        byte[] legacy = documents.legacyPdf(certificate);
+        certificate.setContentHash(sha256(legacy));
+
+        byte[] pdf = documents.pdf(certificate);
+
+        assertArrayEquals(legacy, pdf);
+        assertEquals(certificate.getContentHash(), sha256(pdf));
+    }
+
+    @Test
+    void newCertificateDoesNotUseLegacyLayout() throws Exception {
+        Certificate certificate = certificate("CERT-TEST-009");
+
+        assertNotEquals(sha256(documents.legacyPdf(certificate)), sha256(documents.pdf(certificate)));
+    }
+
+    @Test
+    void certificateChangedAfterIssueNoLongerMatches() throws Exception {
+        Certificate certificate = certificate("CERT-TEST-002");
+        certificate.setContentHash(sha256(documents.legacyPdf(certificate)));
+
+        certificate.setRecipientName("Nguoi khac");
+
+        assertNotEquals(certificate.getContentHash(), sha256(documents.pdf(certificate)));
+    }
+
+    @Test
+    void unsupportedCharactersAndLongValuesDoNotBreakPdf() throws Exception {
+        Certificate certificate = certificate("CERT-VN-003");
+        certificate.setTitle("Ký tự 中文 và điều khiển\u0007 cuối");
+        certificate.setRecipientName(null);
+        certificate.setIssuerName("A".repeat(300));
+
+        String text = text(documents.pdf(certificate));
+
+        assertTrue(text.contains("Ký tự ?? và điều khiển cuối"), text);
+        assertTrue(text.contains("…"), text);
+        assertFalse(text.contains("A".repeat(300)), text);
+    }
+
+    private static String text(byte[] pdf) throws Exception {
+        try (PDDocument document = PDDocument.load(pdf)) {
+            return new PDFTextStripper().getText(document);
+        }
     }
 
     private static Certificate certificate(String code) {

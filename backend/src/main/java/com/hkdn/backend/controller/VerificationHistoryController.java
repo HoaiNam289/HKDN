@@ -1,5 +1,6 @@
 package com.hkdn.backend.controller;
 
+import com.hkdn.backend.dto.CertificateVerificationStats;
 import com.hkdn.backend.dto.VerificationLogFilter;
 import com.hkdn.backend.dto.VerificationLogPage;
 import com.hkdn.backend.dto.VerificationSummary;
@@ -10,6 +11,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -44,6 +46,12 @@ public class VerificationHistoryController {
                                     @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                     @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         return verificationLogs.search(VerificationLogFilter.of(method, result, q, from, to), page, size);
+    }
+
+    /** Thong ke xac thuc cua mot chung chi (hien trong chi tiet chung chi). */
+    @GetMapping("/certificates/{code}")
+    public CertificateVerificationStats certificate(@PathVariable String code) {
+        return verificationLogs.certificateStats(code);
     }
 
     /** Thong ke so luot xac thuc cho cac the tren dau trang lich su. */
