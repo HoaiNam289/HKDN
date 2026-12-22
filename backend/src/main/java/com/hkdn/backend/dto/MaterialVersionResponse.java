@@ -1,5 +1,7 @@
 package com.hkdn.backend.dto;
 
+import com.hkdn.backend.entity.BlockchainStatus;
+import com.hkdn.backend.entity.BlockchainTransaction;
 import com.hkdn.backend.entity.MaterialVersion;
 
 import java.time.Instant;
@@ -16,9 +18,20 @@ public record MaterialVersionResponse(
         UUID signatureId,
         UUID uploadedById,
         String uploadedByName,
-        Instant createdAt
+        Instant createdAt,
+        String blockchainTxHash,
+        BlockchainStatus blockchainStatus,
+        Instant blockchainConfirmedAt,
+        Long blockchainBlockNumber,
+        String blockchainNetwork,
+        String blockchainContractAddress,
+        String blockchainError
 ) {
     public static MaterialVersionResponse from(MaterialVersion v) {
+        return from(v, null);
+    }
+
+    public static MaterialVersionResponse from(MaterialVersion v, BlockchainTransaction transaction) {
         return new MaterialVersionResponse(
                 v.getId(),
                 v.getMaterial().getId(),
@@ -30,7 +43,14 @@ public record MaterialVersionResponse(
                 v.getSignatureId(),
                 v.getUploadedBy() != null ? v.getUploadedBy().getId() : null,
                 v.getUploadedBy() != null ? v.getUploadedBy().getFullName() : null,
-                v.getCreatedAt()
+                v.getCreatedAt(),
+                transaction == null ? null : transaction.getTransactionHash(),
+                transaction == null ? null : transaction.getStatus(),
+                transaction == null ? null : transaction.getConfirmedAt(),
+                transaction == null ? null : transaction.getBlockNumber(),
+                transaction == null ? null : transaction.getNetwork(),
+                transaction == null ? null : transaction.getContractAddress(),
+                transaction == null ? null : transaction.getErrorMessage()
         );
     }
 }

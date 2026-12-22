@@ -94,18 +94,18 @@ const UserLayout: React.FC = () => {
             <div>
               <h2 className="text-xs font-semibold text-slate-900 uppercase tracking-wider mb-3">Liên hệ</h2>
               <ul className="space-y-2">
-                <li><span className="text-xs text-slate-600">support@educertify.edu.vn</span></li>
-                <li><span className="text-xs text-slate-600">(028) 1234 5678</span></li>
-                <li><span className="text-xs text-slate-600">TP. Hồ Chí Minh, Việt Nam</span></li>
+                <li><span className="text-xs text-slate-600">Kênh liên hệ chính thức sẽ được công bố sau khi đơn vị vận hành phê duyệt.</span></li>
               </ul>
             </div>
           </div>
 
           <div className="mt-8 pt-6 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600">
               © {new Date().getFullYear()} EduCertify — Hệ thống Xác thực Chứng chỉ và Học liệu số
             </p>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-3">
+              <Link to="/terms" className="text-xs text-slate-600 hover:text-blue-600">Điều khoản</Link>
+              <Link to="/privacy" className="text-xs text-slate-600 hover:text-blue-600">Riêng tư</Link>
               <span className={`h-2 w-2 rounded-full ${statusColor}`} />
               <span className="text-xs text-slate-600" aria-live="polite">{statusLabel}</span>
             </div>

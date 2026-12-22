@@ -11,6 +11,7 @@ import {
 import Sidebar from '../components/dashboard/Sidebar';
 import BrandLogo from '../components/common/BrandLogo';
 import { useAuth } from '../auth/AuthContext';
+import NotificationBell from '../components/dashboard/NotificationBell';
 
 /**
  * Route name mapping for Vietnamese breadcrumbs
@@ -178,7 +179,7 @@ export const DashboardLayout: React.FC = () => {
             {/* Notification indicator (optional decorative element) */}
             <button
               type="button"
-              className="relative p-2 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer hidden sm:flex items-center justify-center"
+              className="hidden"
               aria-label="Thông báo"
               title="Thông báo hệ thống (Dữ liệu minh họa)"
             >
@@ -186,10 +187,12 @@ export const DashboardLayout: React.FC = () => {
               <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-blue-600 rounded-full ring-2 ring-white" />
             </button>
 
+            <div className="hidden sm:block"><NotificationBell /></div>
+
             {/* Divider */}
             <div className="h-6 w-px bg-slate-200 hidden sm:block" />
 
-            {/* User Profile Card (Mock Data) */}
+            {/* User profile card */}
             <div className="flex items-center gap-3">
               <div
                 className="w-9 h-9 rounded-full bg-blue-600 text-white font-semibold text-sm flex items-center justify-center ring-2 ring-blue-100 shadow-xs select-none shrink-0"

@@ -23,6 +23,10 @@ export type ApiCertificate = {
   blockchainTxHash?: string | null
   blockchainStatus?: 'PENDING' | 'CONFIRMED' | 'FAILED' | 'UNAVAILABLE' | null
   blockchainError?: string | null
+  blockchainBlockNumber?: number | null
+  blockchainConfirmedAt?: string | null
+  blockchainNetwork?: string | null
+  blockchainContractAddress?: string | null
   issuedAt?: string | null
   expiresAt?: string | null
   createdAt?: string
@@ -100,5 +104,9 @@ export function toUiCertificate(certificate: ApiCertificate) {
     blockchainError: certificate.blockchainError ?? undefined,
     txHash: certificate.blockchainTxHash ?? undefined,
     blockchainHash: certificate.contentHash ?? undefined,
+    blockchainConfirmedAt: certificate.blockchainConfirmedAt ?? undefined,
+    blockchainNetwork: certificate.blockchainNetwork ?? undefined,
+    blockchainContractAddress: certificate.blockchainContractAddress ?? undefined,
+    blockNumber: certificate.blockchainBlockNumber ?? undefined,
   }
 }

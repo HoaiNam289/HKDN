@@ -1,4 +1,4 @@
-import { Award, BookOpen, FileCheck, History, Home, LayoutDashboard, ShieldCheck, User, Users, type LucideIcon } from 'lucide-react';
+import { Award, BookOpen, FileCheck, History, Home, LayoutDashboard, ScrollText, ShieldCheck, User, Users, type LucideIcon } from 'lucide-react';
 import type { RoleCode } from './auth/AuthContext';
 
 export interface NavItem {
@@ -48,6 +48,7 @@ export const adminMenu: NavItem[] = [
   { name: 'Quản lý tài khoản', href: '/dashboard/users', icon: Users },
   { name: 'Lịch sử xác thực', href: '/dashboard/verifications', icon: History },
   verify,
+  { name: 'Audit log', href: '/dashboard/audit-logs', icon: ScrollText },
 ];
 
 export function getPortalMenu(hasRole: (role: RoleCode) => boolean) {

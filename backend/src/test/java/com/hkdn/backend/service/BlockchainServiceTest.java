@@ -8,9 +8,13 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Optional;
 import java.util.UUID;
+import java.time.Instant;
+import java.math.BigInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 class BlockchainServiceTest {
@@ -47,6 +51,30 @@ class BlockchainServiceTest {
 
         assertEquals(BlockchainStatus.UNAVAILABLE, result.getStatus());
         verify(gateway, never()).recordHash(any());
+    }
+
+    @Test
+    void recoversMinedRegistrationBeforeSendingDuplicateTransaction() {
+        BlockchainGateway gateway = mock(BlockchainGateway.class);
+        BlockchainTransactionRepository repository = mock(BlockchainTransactionRepository.class);
+        BlockchainService service = new BlockchainService(gateway, repository);
+        Certificate certificate = certificate();
+        BlockchainSubmission recovered = new BlockchainSubmission(
+                "0xrecovered", 12L, BigInteger.valueOf(21000), "hardhat-local", "0xcontract", Instant.now());
+
+        when(gateway.available()).thenReturn(true);
+        when(gateway.findExistingRegistration(certificate.getContentHash(), 1, 0))
+                .thenReturn(Optional.of(recovered));
+        when(repository.findFirstByCertificateIdOrderByCreatedAtDesc(certificate.getId()))
+                .thenReturn(Optional.empty());
+        when(repository.save(any(BlockchainTransaction.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        BlockchainTransaction result = service.record(certificate);
+
+        assertEquals(BlockchainStatus.CONFIRMED, result.getStatus());
+        assertEquals("0xrecovered", result.getTransactionHash());
+        assertEquals(12L, result.getBlockNumber());
+        verify(gateway, never()).recordHashDetailed(anyString(), anyInt(), anyInt());
     }
 
     private static Certificate certificate() {

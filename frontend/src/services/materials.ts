@@ -17,6 +17,13 @@ export type ApiMaterialVersion = {
   uploadedById: string | null
   uploadedByName: string | null
   createdAt: string
+  blockchainTxHash: string | null
+  blockchainStatus: 'PENDING' | 'CONFIRMED' | 'FAILED' | 'UNAVAILABLE' | null
+  blockchainConfirmedAt: string | null
+  blockchainBlockNumber: number | null
+  blockchainNetwork: string | null
+  blockchainContractAddress: string | null
+  blockchainError: string | null
 }
 
 export type ApiMaterial = {

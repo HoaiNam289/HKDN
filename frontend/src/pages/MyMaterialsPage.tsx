@@ -363,6 +363,9 @@ export const MyMaterialsPage: React.FC = () => {
 
         {activeTab === 'list' ? (
           <div className="space-y-4">
+            <p className="text-sm text-slate-500">
+              Danh sách được tải trực tiếp từ máy chủ theo quyền sở hữu của bạn.
+            </p>
             {listMessage && (
               <div
                 role="status"

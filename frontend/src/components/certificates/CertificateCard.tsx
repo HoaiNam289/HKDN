@@ -6,7 +6,6 @@ import {
   XCircle,
   Clock,
   AlertTriangle,
-  ExternalLink,
   Copy,
   Check,
   Award,
@@ -259,17 +258,12 @@ const CertificateCard: React.FC<CertificateCardProps> = ({ certificate }) => {
                           <Copy className="w-3 h-3" />
                         )}
                       </button>
-                      <a
-                        href={`https://etherscan.io/tx/${certificate.txHash}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-blue-600 hover:text-blue-800 transition-colors"
-                        title="Xem trên Blockchain Explorer"
-                        aria-label="Xem trên Blockchain Explorer"
-                      >
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
                     </div>
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      {certificate.blockchainStatus || 'Chưa ghi nhận'}
+                      {certificate.blockNumber ? ` · Block ${certificate.blockNumber}` : ''}
+                      {certificate.blockchainConfirmedAt ? ` · ${new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(certificate.blockchainConfirmedAt))}` : ''}
+                    </p>
                   </div>
                 ) : (
                   <div className="text-[11px] text-slate-400 italic">

@@ -1,3 +1,36 @@
 package com.hkdn.backend.service;
-import org.springframework.beans.factory.annotation.Value;import org.springframework.stereotype.Component;import java.util.Optional;
-@Component public class UnavailableBlockchainGateway implements BlockchainGateway {private final boolean enabled;private final String rpc;private final String contract;public UnavailableBlockchainGateway(@Value("${blockchain.enabled:false}") boolean enabled,@Value("${blockchain.rpc-url:}") String rpc,@Value("${blockchain.contract-address:}") String contract){this.enabled=enabled;this.rpc=rpc;this.contract=contract;}public Optional<String> recordHash(String h){return Optional.empty();}public Optional<Boolean> hasHash(String h){return Optional.empty();}public Optional<String> revoke(String h){return Optional.empty();}public boolean available(){return enabled&&!rpc.isBlank()&&!contract.isBlank();}}
+
+import java.util.Optional;
+
+/** Safe fallback used when no Blockchain RPC/contract is configured. */
+public class UnavailableBlockchainGateway implements BlockchainGateway {
+    @Override
+    public Optional<BlockchainSubmission> recordHashDetailed(String contentHash, int kind, int version) {
+        return Optional.empty();
+    }
+
+    @Override
+    public Optional<BlockchainSubmission> revokeDetailed(String contentHash) {
+        return Optional.empty();
+    }
+
+    @Override
+    public Optional<BlockchainLookup> lookup(String contentHash) {
+        return Optional.empty();
+    }
+
+    @Override
+    public boolean available() {
+        return false;
+    }
+
+    @Override
+    public String network() {
+        return "unconfigured";
+    }
+
+    @Override
+    public String contractAddress() {
+        return null;
+    }
+}

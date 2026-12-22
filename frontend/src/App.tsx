@@ -15,10 +15,12 @@ import MaterialDetailPage from './pages/MaterialDetailPage'
 import UsersPage from './pages/UsersPage'
 import VerifyPage from './pages/VerifyPage'
 import VerificationHistoryPage from './pages/VerificationHistoryPage'
+import AuditLogPage from './pages/AuditLogPage'
 import RegisterPage from './pages/RegisterPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
 import TermsPage from './pages/TermsPage'
+import PrivacyPage from './pages/PrivacyPage'
 import { AuthProvider } from './auth/AuthContext'
 import { RequireAuth, RequireRole } from './auth/RouteGuards'
 
@@ -48,6 +50,7 @@ function App() {
         <Route element={<UserLayout />}>
           <Route path="/home" element={<HomePage />} />
           <Route path="/terms" element={<TermsPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
         </Route>
 
         {/* Hồ sơ cá nhân dùng chung cho mọi vai trò; role không nằm trong payload cập nhật. */}
@@ -99,6 +102,7 @@ function App() {
               <Route path="certificates" element={<CertificatesPage />} />
               <Route path="materials" element={<MyMaterialsPage />} />
               <Route path="verifications" element={<VerificationHistoryPage />} />
+              <Route path="audit-logs" element={<AuditLogPage />} />
             </Route>
           </Route>
         </Route>

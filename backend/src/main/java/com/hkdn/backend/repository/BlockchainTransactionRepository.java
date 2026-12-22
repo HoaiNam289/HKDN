@@ -5,4 +5,5 @@ import java.util.*;
 public interface BlockchainTransactionRepository extends JpaRepository<BlockchainTransaction, UUID> {
     Optional<BlockchainTransaction> findFirstByContentHashOrderByCreatedAtDesc(String hash);
     Optional<BlockchainTransaction> findFirstByCertificateIdOrderByCreatedAtDesc(UUID certificateId);
+    Optional<BlockchainTransaction> findFirstByMaterialVersionIdOrderByCreatedAtDesc(UUID materialVersionId);
 }

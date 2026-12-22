@@ -9,3 +9,6 @@ application-*.yaml
 *.key
 secrets/
 .vscode/
+backend/storage/
+frontend/test-results/
+.codex-browser-check/

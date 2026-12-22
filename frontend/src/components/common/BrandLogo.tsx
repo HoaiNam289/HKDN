@@ -17,7 +17,7 @@ const BrandLogo: React.FC<BrandLogoProps> = ({ compact = false, onDark = false, 
         <span className={`text-[18px] font-semibold tracking-[-0.03em] leading-none whitespace-nowrap ${onDark ? 'text-white' : 'text-[#172033]'}`}>
           <span className={onDark ? 'text-white' : 'text-[#1d4ed8]'}>Edu</span>Certify
         </span>
-        {showTagline && <span className={`text-[10px] mt-1 whitespace-nowrap ${onDark ? 'text-blue-100' : 'text-[#6d7a8d]'}`}>Xác thực chứng chỉ & học liệu số</span>}
+        {showTagline && <span className={`text-[10px] mt-1 whitespace-nowrap ${onDark ? 'text-blue-100' : 'text-slate-600'}`}>Xác thực chứng chỉ & học liệu số</span>}
       </div>
     )}
   </div>

@@ -6,7 +6,6 @@ import {
   Ban,
   AlertTriangle,
   Sparkles,
-  ExternalLink,
   Copy,
   Check,
   Award,
@@ -733,17 +732,13 @@ export const CertificatesPage: React.FC = () => {
                             <Copy className="w-3.5 h-3.5" />
                           )}
                         </button>
-                        <a
-                          href={`https://etherscan.io/tx/${selectedCertificate.txHash}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="p-1 rounded text-slate-400 hover:text-blue-600 hover:bg-slate-100 transition-colors"
-                          title="Mở trên Blockchain Explorer"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" />
-                        </a>
                       </div>
                     </dd>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Trạng thái: {selectedCertificate.blockchainStatus || 'CHƯA GHI NHẬN'}
+                      {selectedCertificate.blockNumber ? ` · Block ${selectedCertificate.blockNumber}` : ''}
+                      {selectedCertificate.blockchainConfirmedAt ? ` · Xác nhận ${formatDate(selectedCertificate.blockchainConfirmedAt)}` : ''}
+                    </p>
                   </div>
                 )}
               </dl>

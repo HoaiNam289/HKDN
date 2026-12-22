@@ -2,6 +2,7 @@ package com.hkdn.backend.service;
 
 import com.hkdn.backend.dto.MaterialVerificationResponse;
 import com.hkdn.backend.entity.DigitalSignature;
+import com.hkdn.backend.entity.BlockchainTransaction;
 import com.hkdn.backend.entity.Material;
 import com.hkdn.backend.entity.MaterialReviewStatus;
 import com.hkdn.backend.entity.MaterialStatus;
@@ -26,6 +27,7 @@ public class MaterialVerificationService {
     private final DigitalSignatureRepository signatures;
     private final DigitalSignatureService signatureService;
     private final HashService hashes;
+    private BlockchainService blockchain;
 
     public MaterialVerificationService(MaterialVerificationRepository versions,
                                        DigitalSignatureRepository signatures,
@@ -35,6 +37,11 @@ public class MaterialVerificationService {
         this.signatures = signatures;
         this.signatureService = signatureService;
         this.hashes = hashes;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setBlockchain(BlockchainService blockchain) {
+        this.blockchain = blockchain;
     }
 
     @Transactional(readOnly = true)
@@ -70,12 +77,35 @@ public class MaterialVerificationService {
         if (!signatureService.verify(signature, hash)) {
             return response(version, signature, "UNVERIFIED", false, "Digital signature is not valid");
         }
-        return response(version, signature, "VALID", true, "Material is authentic");
+        Optional<BlockchainLookup> onChain = blockchain == null
+                ? Optional.empty() : blockchain.lookup(version.getContentHash());
+        String chainStatus = blockchain == null || !blockchain.available()
+                ? "UNAVAILABLE"
+                : onChain.map(lookup -> lookup.revoked() ? "REVOKED"
+                        : lookup.registered() ? "CONFIRMED" : "MISMATCH")
+                .orElse("MISMATCH");
+        if ("REVOKED".equals(chainStatus)) {
+            return response(version, signature, "UNVERIFIED", false,
+                    "Material version is revoked", chainStatus);
+        }
+        if ("MISMATCH".equals(chainStatus)) {
+            return response(version, signature, "UNVERIFIED", false,
+                    "Material hash is not registered on Blockchain", chainStatus);
+        }
+        return response(version, signature, "VALID", true, "Material is authentic", chainStatus);
     }
 
     private MaterialVerificationResponse response(MaterialVersion version, DigitalSignature signature,
                                                   String status, boolean signatureValid, String message) {
+        return response(version, signature, status, signatureValid, message, null);
+    }
+
+    private MaterialVerificationResponse response(MaterialVersion version, DigitalSignature signature,
+                                                  String status, boolean signatureValid, String message,
+                                                  String blockchainStatus) {
         Material material = version.getMaterial();
+        BlockchainTransaction transaction = blockchain == null ? null
+                : blockchain.latestTransaction(version).orElse(null);
         return new MaterialVerificationResponse(
                 status,
                 signatureValid,
@@ -89,6 +119,11 @@ public class MaterialVerificationService {
                 signature == null || signature.getSigner() == null ? null : signature.getSigner().getFullName(),
                 signature == null ? null : signature.getSignedAt(),
                 version.getContentHash(),
-                message);
+                message,
+                blockchainStatus,
+                transaction == null ? null : transaction.getTransactionHash(),
+                transaction == null ? null : transaction.getBlockNumber(),
+                transaction == null ? null : transaction.getConfirmedAt(),
+                transaction == null ? null : transaction.getNetwork());
     }
 }

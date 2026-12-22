@@ -9,6 +9,7 @@ import {
   Download,
   FileText,
   Layers,
+  RefreshCw,
   ShieldCheck,
   User as UserIcon,
 } from 'lucide-react';
@@ -23,6 +24,7 @@ import {
 } from '../services/verification';
 import Button from '../components/common/Button';
 import StatusBadge from '../components/common/StatusBadge';
+import { useAuth } from '../auth/AuthContext';
 
 const formatFileSize = (bytes?: number): string => {
   if (!bytes || bytes <= 0) return '0 B';
@@ -52,12 +54,14 @@ export const MaterialDetailPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const libraryPath = location.state?.from === '/student/materials' ? '/student/materials' : '/materials';
+  const { hasRole } = useAuth();
 
   const [material, setMaterial] = useState<MaterialDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [downloading, setDownloading] = useState(false);
   const [verifying, setVerifying] = useState(false);
+  const [retryingBlockchain, setRetryingBlockchain] = useState(false);
   const [integrityResult, setIntegrityResult] =
     useState<MaterialVerificationResult | null>(null);
 
@@ -127,6 +131,20 @@ export const MaterialDetailPage: React.FC = () => {
       setError('Không thể kiểm tra chữ ký số của học liệu.');
     } finally {
       setVerifying(false);
+    }
+  };
+
+  const handleRetryBlockchain = async () => {
+    if (!material?.latestVersion) return;
+    setError('');
+    setRetryingBlockchain(true);
+    try {
+      await materialService.retryBlockchain(material.latestVersion.id);
+      setMaterial(await materialService.getDetail(material.id));
+    } catch {
+      setError('Không thể xử lý lại giao dịch Blockchain.');
+    } finally {
+      setRetryingBlockchain(false);
     }
   };
 
@@ -236,6 +254,19 @@ export const MaterialDetailPage: React.FC = () => {
                 >
                   Tải tệp PDF
                 </Button>
+                {(hasRole('ADMIN') || hasRole('ISSUER')) &&
+                  material.latestVersion.blockchainStatus &&
+                  material.latestVersion.blockchainStatus !== 'CONFIRMED' && (
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      icon={<RefreshCw className="w-4 h-4" />}
+                      isLoading={retryingBlockchain}
+                      onClick={() => void handleRetryBlockchain()}
+                    >
+                      Thử ghi lại Blockchain
+                    </Button>
+                  )}
               </>
             )}
           </div>
@@ -273,6 +304,19 @@ export const MaterialDetailPage: React.FC = () => {
                 SHA-256: {integrityResult.contentHash}
               </p>
             )}
+            {integrityResult.blockchainStatus && (
+              <p>Blockchain: <strong>{integrityResult.blockchainStatus}</strong>{integrityResult.blockchainTxHash ? ` · ${integrityResult.blockchainTxHash}` : ''}{integrityResult.blockchainConfirmedAt ? ` · ${formatDateTime(integrityResult.blockchainConfirmedAt)}` : ''}</p>
+            )}
+          </div>
+        )}
+
+        {material.latestVersion && (
+          <div className="mt-4 rounded-lg border border-indigo-100 bg-indigo-50/60 px-4 py-3 text-xs text-slate-700">
+            <p className="font-semibold text-indigo-900">Blockchain hoc lieu</p>
+            <p className="mt-1">Trang thai: <strong>{material.latestVersion.blockchainStatus || 'CHUA GHI NHAN'}</strong>{material.latestVersion.blockchainNetwork ? ` · ${material.latestVersion.blockchainNetwork}` : ''}</p>
+            {material.latestVersion.blockchainTxHash && <p className="mt-1 break-all font-mono">TxHash: {material.latestVersion.blockchainTxHash}</p>}
+            {material.latestVersion.blockchainConfirmedAt && <p className="mt-1">Xac nhan: {formatDateTime(material.latestVersion.blockchainConfirmedAt)}{material.latestVersion.blockchainBlockNumber ? ` · Block ${material.latestVersion.blockchainBlockNumber}` : ''}</p>}
+            {material.latestVersion.blockchainError && <p className="mt-1 text-red-700">{material.latestVersion.blockchainError}</p>}
           </div>
         )}
 
@@ -342,6 +386,7 @@ export const MaterialDetailPage: React.FC = () => {
                 <th className="px-6 py-3">Dung lượng</th>
                 <th className="px-6 py-3">Mã băm SHA-256</th>
                 <th className="px-6 py-3">Ngày tải</th>
+                <th className="px-6 py-3">Blockchain</th>
                 <th className="px-6 py-3 text-right">Tải về</th>
               </tr>
             </thead>
@@ -349,7 +394,7 @@ export const MaterialDetailPage: React.FC = () => {
               {material.versions.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={7}
                     className="px-6 py-10 text-center text-slate-500"
                   >
                     Chưa có phiên bản tệp nào.
@@ -375,6 +420,10 @@ export const MaterialDetailPage: React.FC = () => {
                     </td>
                     <td className="px-6 py-4 text-slate-600 text-xs">
                       {formatDateTime(ver.createdAt)}
+                    </td>
+                    <td className="px-6 py-4 text-xs">
+                      <span className={ver.blockchainStatus === 'CONFIRMED' ? 'font-semibold text-emerald-700' : 'text-slate-500'}>{ver.blockchainStatus || 'Chua ghi nhan'}</span>
+                      {ver.blockchainTxHash && <div className="mt-1 max-w-[150px] truncate font-mono text-[10px] text-slate-400" title={ver.blockchainTxHash}>{ver.blockchainTxHash}</div>}
                     </td>
                     <td className="px-6 py-4 text-right">
                       <Button

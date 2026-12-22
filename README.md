@@ -1,140 +1,97 @@
 # EduCertify (HKDN)
 
-Hệ thống xác thực chứng chỉ và quản lý học liệu số, kết hợp chữ ký số và khả năng ghi nhận hash chứng chỉ trên Blockchain.
+Hệ thống xác thực chứng chỉ và học liệu số với JWT, chữ ký RSA-PSS-SHA256, PostgreSQL và Blockchain Ethereum-compatible. Blockchain local dùng Hardhat; backend gọi contract thật qua Web3j, lưu transaction receipt và có fallback `UNAVAILABLE` khi chưa cấu hình.
 
-## Trạng thái dự án
+## Thành phần
 
-MVP đã có đầy đủ luồng chính cho ba nhóm người dùng:
+- `backend/`: Java 21, Spring Boot 4.2, Spring Security, JPA, Flyway, Web3j, PDFBox, ZXing.
+- `frontend/`: React 19, TypeScript, Vite, Tailwind, Axios, Playwright.
+- `blockchain/`: Solidity `EduCertifyRegistry`, Hardhat compile/test/deploy.
+- `docs/`: runbook, kiến trúc, API matrix và kịch bản demo.
 
-- **Student**: đăng ký/đăng nhập, xem học liệu, quản lý chứng chỉ của mình và xác thực chứng chỉ.
-- **Issuer**: quản lý học liệu, phát hành/cập nhật/thu hồi chứng chỉ và theo dõi lịch sử xác thực.
-- **Admin**: xem tổng quan hệ thống, quản lý người dùng, chứng chỉ, học liệu và lịch sử xác thực.
+## Luồng chính
 
-Backend đã có migration, phân quyền, JWT, quản lý phiên bản học liệu, sinh PDF/QR cho chứng chỉ, hash SHA-256 và chữ ký số RSA-PSS-SHA256. Blockchain được thiết kế qua gateway; khi chưa cấu hình RPC và contract, hệ thống vẫn chạy bình thường và lưu trạng thái `UNAVAILABLE`.
+- ADMIN/ISSUER tạo và phát hành chứng chỉ. Backend sinh PDF, hash SHA-256, ký RSA, ghi hash `kind=1` lên chain và chỉ chuyển `ISSUED` sau receipt thành công.
+- ISSUER upload học liệu theo version. ADMIN duyệt; version được ký và ghi `kind=2` lên chain.
+- Public verification kiểm tra hash, chữ ký, hạn dùng/thu hồi và dữ liệu `getRecord` on-chain.
+- Retry dùng transaction row hiện có để tránh ghi trùng khi backend đã xác nhận thành công. Khi RPC/contract chưa sẵn sàng, trạng thái được báo rõ, không tạo hash/transaction giả.
+- Notification, audit log, quản lý user, reset password SMTP/Mailpit và dashboard đều dùng API/database thật.
 
-## Chức năng chính
-
-- Xác thực tài khoản và phân quyền theo `ADMIN`, `ISSUER`, `STUDENT`.
-- Khôi phục mật khẩu qua email SMTP với token ngẫu nhiên, băm SHA-256, hết hạn và chỉ dùng một lần.
-- Cập nhật hồ sơ cá nhân và đổi mật khẩu cho cả Admin, Issuer và Student.
-- Trang chủ hiển thị thống kê công khai từ Backend; trạng thái Backend ở footer được kiểm tra qua health API.
-- Quản lý chứng chỉ: tạo, phát hành, xem chi tiết, tải PDF, sinh QR và thu hồi.
-- Xác thực công khai bằng mã chứng chỉ hoặc file PDF.
-- Quản lý học liệu và phiên bản file, bao gồm upload, download, archive, approve/reject và resubmit.
-- Ghi nhận lịch sử xác thực và audit log.
-- Ký nội dung bằng khóa RSA cấu hình qua biến môi trường.
-- Tùy chọn ghi nhận và kiểm tra hash chứng chỉ trên Blockchain.
-
-## Công nghệ
-
-| Thành phần | Công nghệ |
-| --- | --- |
-| Backend | Java 21, Spring Boot 4.2, Spring Security, Spring Data JPA, Flyway |
-| Frontend | React 19, TypeScript, Vite 8, Tailwind CSS 4, Axios, React Router |
-| Database | PostgreSQL |
-| Kiểm thử | JUnit/H2, ESLint, Playwright |
-| Blockchain | Gateway tích hợp qua RPC và contract address |
-
-## Cấu trúc thư mục
-
-```text
-.
-├── backend/
-│   ├── src/main/java/com/hkdn/backend/
-│   ├── src/main/resources/db/migration/
-│   ├── pom.xml
-│   └── mvnw.cmd
-└── frontend/
-    ├── src/
-    ├── e2e/
-    ├── package.json
-    └── vite.config.ts
-```
-
-## Địa chỉ mặc định
+## URL mặc định
 
 | Thành phần | URL |
 | --- | --- |
-| Frontend | http://localhost:5173 |
-| Backend API | http://localhost:8080 |
-| Health check | http://localhost:8080/api/health |
-| API public verification | `/api/public/verify` |
-| API public stats | `/api/public/stats` |
+| Frontend dev | http://localhost:5173 |
+| Backend | http://localhost:8080 |
+| Health | http://localhost:8080/api/health |
+| Public stats | http://localhost:8080/api/public/stats |
+| Hardhat RPC | http://localhost:8545 |
 
-Frontend đã cấu hình Vite proxy `/api` tới backend ở cổng `8080`.
+## Chạy nhanh trên Windows
 
-## Cấu hình backend
-
-Các giá trị nhạy cảm không được commit vào Git. Backend đọc cấu hình từ biến môi trường; các biến thường dùng:
-
-| Biến | Mục đích | Bắt buộc |
-| --- | --- | --- |
-| `DB_URL` | JDBC URL của PostgreSQL | Có |
-| `DB_USERNAME` | Tài khoản database | Có |
-| `DB_PASSWORD` | Mật khẩu database | Có |
-| `JWT_SECRET` | Khóa ký JWT, tối thiểu 32 bytes | Có |
-| `BOOTSTRAP_ADMIN_ENABLED` | Bật tạo Admin trong profile `dev` | Không |
-| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Thông tin Admin bootstrap | Khi bật bootstrap |
-| `SMTP_HOST` / `SMTP_PORT` | Máy chủ và cổng SMTP | Khi bật reset mật khẩu |
-| `SMTP_USERNAME` / `SMTP_PASSWORD` | Tài khoản SMTP | Theo cấu hình SMTP |
-| `SMTP_AUTH` / `SMTP_STARTTLS` | Bật xác thực và STARTTLS | Không, mặc định `true` |
-| `MAIL_FROM` | Địa chỉ gửi email reset | Khi bật reset mật khẩu |
-| `FRONTEND_URL` | URL frontend để tạo liên kết reset | Không, mặc định `http://localhost:5173` |
-| `PASSWORD_RESET_TOKEN_TTL` | Thời hạn token dạng ISO-8601 | Không, mặc định `PT30M` |
-| `EDUCERTIFY_PRIVATE_KEY_BASE64` | Private key RSA ở dạng Base64 | Không |
-| `EDUCERTIFY_PUBLIC_KEY_BASE64` | Public key RSA ở dạng Base64 | Không |
-| `BLOCKCHAIN_ENABLED` | Bật tích hợp Blockchain | Không |
-| `BLOCKCHAIN_RPC_URL` | RPC endpoint | Khi bật Blockchain |
-| `BLOCKCHAIN_CONTRACT_ADDRESS` | Địa chỉ smart contract | Khi bật Blockchain |
-
-Flyway tự chạy các migration trong `backend/src/main/resources/db/migration` khi backend khởi động. Không cần import schema thủ công.
-
-Reset mật khẩu cần cấu hình SMTP thật. Khi thiếu `SMTP_HOST` hoặc `MAIL_FROM`, API trả lỗi dịch vụ chưa sẵn sàng và frontend không báo giả rằng email đã được gửi. Khi đã cấu hình, sử dụng `POST /api/auth/password-reset/request` và `POST /api/auth/password-reset/confirm`.
-
-## Các lệnh tham khảo
+Xem đầy đủ tại [docs/RUNBOOK.md](docs/RUNBOOK.md). Tóm tắt:
 
 ```powershell
+# Blockchain
+cd blockchain
+npm ci
+npm run compile
+npm test
+npm run node              # giữ cửa sổ này
+# cửa sổ khác: $env:BLOCKCHAIN_RPC_URL='http://127.0.0.1:8545'; npm run deploy:local
+
 # Backend
-cd backend
+cd ..\backend
+$env:DB_URL='jdbc:postgresql://127.0.0.1:5433/hkdn'
+$env:DB_USERNAME='postgres'
+$env:DB_PASSWORD='<local-password>'
+$env:JWT_SECRET='<random-secret-at-least-32-bytes>'
+# đặt RSA key, BLOCKCHAIN_CONTRACT_ADDRESS và BLOCKCHAIN_SIGNER_PRIVATE_KEY
 .\mvnw.cmd spring-boot:run
 
-# Backend test
+# Frontend
+cd ..\frontend
+npm ci
+npm run dev -- --host 127.0.0.1 --port 5173
+```
+
+Flyway tự chạy migration. Không sửa migration đã áp dụng và không reset/xóa database hiện có.
+
+## Kiểm thử
+
+```powershell
+cd backend
 .\mvnw.cmd test
 
-# Frontend
-cd frontend
-npm install
-npm run dev
+cd ..\blockchain
+npm test
 
-# Frontend kiểm tra chất lượng và build
+cd ..\frontend
 npm run lint
 npm run build
-
-# E2E
 npm run test:e2e
 ```
 
-## API chính
+E2E role cần cung cấp `E2E_ADMIN_EMAIL/PASSWORD`, `E2E_ISSUER_EMAIL/PASSWORD`, `E2E_STUDENT_EMAIL/PASSWORD`; test public không cần tài khoản. Không báo PASS cho test bị skip vì thiếu credential.
 
-- `/api/auth` — đăng nhập, đăng ký, hồ sơ cá nhân, đổi mật khẩu và khôi phục mật khẩu qua email.
-- `/api/public/stats` — thống kê tổng hợp công khai, không trả dữ liệu cá nhân.
-- `/api/certificates` — quản lý, phát hành, thu hồi và tải chứng chỉ.
-- `/api/public/verify` — xác thực chứng chỉ không cần đăng nhập.
-- `/api/materials` — học liệu, upload file và quản lý phiên bản.
-- `/api/subjects` và `/api/material-types` — danh mục phục vụ học liệu.
-- `/api/admin/users` — quản lý người dùng dành cho Admin.
-- `/api/issuer/verifications` — lịch sử xác thực dành cho Issuer.
+## Docker Compose
 
-## Quy ước làm việc
+```powershell
+Copy-Item .env.example .env
+# điền secret/key/contract address trong .env
+docker compose up --build
+```
 
-- Tạo branch riêng cho từng chức năng và mở Pull Request trước khi merge.
-- Không commit mật khẩu, file `.env`, private key, JWT secret, `node_modules/`, `target/`, `dist/` hoặc dữ liệu runtime trong `backend/storage/`.
-- Migration mới đặt trong `backend/src/main/resources/db/migration` theo thứ tự Flyway.
-- Khi thay đổi API, cập nhật đồng thời service/types tương ứng ở frontend.
-- Kiểm tra test backend, lint và build frontend trước khi tạo Pull Request.
+Compose cung cấp PostgreSQL, Hardhat node, Mailpit, backend và frontend. Contract cần deploy trước khi bật `BLOCKCHAIN_ENABLED=true`; private key local chỉ dùng demo, không dùng production.
 
-## Hướng phát triển tiếp theo
+## Tài liệu
 
-- Kết nối gateway với smart contract Blockchain thật và hoàn thiện luồng retry/verification on-chain.
-- Hoàn thiện quản lý khóa ký và triển khai production an toàn hơn.
-- Bổ sung tài liệu API và kiểm thử tích hợp cho các luồng nghiệp vụ chính.
+- [docs/RUNBOOK.md](docs/RUNBOOK.md): cài đặt, env, Windows, Mailpit, Compose.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): luồng và phân quyền.
+- [docs/API_MATRIX.md](docs/API_MATRIX.md): endpoint và role.
+- [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md): kịch bản nghiệm thu 10–15 phút và bằng chứng local.
+- [docs/FINALIZATION_CHECKLIST.md](docs/FINALIZATION_CHECKLIST.md): trạng thái hoàn thiện và bằng chứng.
+
+## Bảo mật
+
+Không commit `.env`, JWT secret, DB password, RSA private key, Blockchain signer key, SMTP credential, `node_modules/`, `target/`, `dist/` hoặc runtime storage. Terms/Privacy hiện là bản dự thảo phục vụ đồ án, chưa phải chính sách pháp lý được phê duyệt.

@@ -60,6 +60,11 @@ export interface MaterialVerificationResult {
   signedBy: string | null;
   signedAt: string | null;
   contentHash: string | null;
+  blockchainStatus: string | null;
+  blockchainTxHash: string | null;
+  blockchainBlockNumber: number | null;
+  blockchainConfirmedAt: string | null;
+  blockchainNetwork: string | null;
   message: string;
 }
 

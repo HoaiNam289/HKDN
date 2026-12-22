@@ -27,6 +27,10 @@ public record CertificateResponse(
         String revocationReason,
         BlockchainStatus blockchainStatus,
         String blockchainError,
+        Long blockchainBlockNumber,
+        Instant blockchainConfirmedAt,
+        String blockchainNetwork,
+        String blockchainContractAddress,
         Instant createdAt,
         Instant updatedAt
 ) {
@@ -54,6 +58,10 @@ public record CertificateResponse(
                 c.getRevocationReason(),
                 transaction != null ? transaction.getStatus() : null,
                 transaction != null ? transaction.getErrorMessage() : null,
+                transaction != null ? transaction.getBlockNumber() : null,
+                transaction != null ? transaction.getConfirmedAt() : null,
+                transaction != null ? transaction.getNetwork() : null,
+                transaction != null ? transaction.getContractAddress() : null,
                 c.getCreatedAt(),
                 c.getUpdatedAt()
         );

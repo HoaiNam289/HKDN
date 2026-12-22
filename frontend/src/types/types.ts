@@ -27,6 +27,8 @@ export interface Certificate {
   txHash?: string;
   blockchainHash?: string;
   blockchainNetwork?: string;
+  blockchainConfirmedAt?: string;
+  blockchainContractAddress?: string;
   blockNumber?: number;
   qrCodeUrl?: string;
   grade?: string;

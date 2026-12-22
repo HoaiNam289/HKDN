@@ -25,7 +25,21 @@ public record MaterialVerificationResponse(
         String signedBy,
         Instant signedAt,
         String contentHash,
-        String message) {
+        String message,
+        String blockchainStatus,
+        String blockchainTxHash,
+        Long blockchainBlockNumber,
+        Instant blockchainConfirmedAt,
+        String blockchainNetwork) {
+
+    /** Backward-compatible constructor for existing audit/test callers. */
+    public MaterialVerificationResponse(String status, boolean signatureValid, boolean latestVersion,
+                                        String title, String author, String subject, Integer versionNumber,
+                                        Integer currentVersion, String fileName, String signedBy,
+                                        Instant signedAt, String contentHash, String message) {
+        this(status, signatureValid, latestVersion, title, author, subject, versionNumber, currentVersion,
+                fileName, signedBy, signedAt, contentHash, message, null, null, null, null, null);
+    }
 
     /** Ket qua khong gan voi hoc lieu nao (khong tim thay, file loi...). */
     public static MaterialVerificationResponse withoutMaterial(String status, String message) {

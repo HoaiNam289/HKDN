@@ -17,6 +17,7 @@ import com.hkdn.backend.repository.UserRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -34,6 +35,7 @@ public class CertificateService {
     private final DigitalSignatureService signatures;
     private final BlockchainService blockchain;
     private final AuditService audit;
+    private NotificationService notifications;
 
     public CertificateService(CertificateRepository certificates, UserRepository users, HashService hashes,
                               CertificateDocumentService documents, DigitalSignatureService signatures,
@@ -45,6 +47,11 @@ public class CertificateService {
         this.signatures = signatures;
         this.blockchain = blockchain;
         this.audit = audit;
+    }
+
+    @Autowired(required = false)
+    public void setNotifications(NotificationService notifications) {
+        this.notifications = notifications;
     }
 
     @Transactional(readOnly = true)
@@ -172,6 +179,10 @@ public class CertificateService {
         certificate.setRevokedAt(Instant.now());
         certificate.setRevocationReason(reason);
         audit.record(actor, "CERTIFICATE_REVOKED", "CERTIFICATE", id.toString(), reason + "; tx=" + revokeTransaction);
+        if (notifications != null) {
+            notifications.createForEmail(certificate.getRecipientEmail(), "CERTIFICATE_REVOKED",
+                    "Chứng chỉ đã bị thu hồi", "Chứng chỉ " + certificate.getCode() + " đã bị thu hồi.", "/verify");
+        }
         return certificate;
     }
 
@@ -209,6 +220,16 @@ public class CertificateService {
         Certificate saved = certificates.save(certificate);
         audit.record(actor, auditAction, "CERTIFICATE", saved.getId().toString(),
                 transaction.getStatus().name() + (transaction.getErrorMessage() == null ? "" : ": " + transaction.getErrorMessage()));
+        if (notifications != null) {
+            if (transaction.getStatus() == BlockchainStatus.CONFIRMED) {
+                notifications.createForEmail(saved.getRecipientEmail(), "CERTIFICATE_ISSUED",
+                        "Chứng chỉ đã được phát hành", "Chứng chỉ " + saved.getCode() + " đã được ký và ghi nhận trên Blockchain.", "/verify");
+            } else {
+                notifications.create(actor, "BLOCKCHAIN_RETRY_REQUIRED", "Blockchain cần xử lý lại",
+                        "Chứng chỉ " + saved.getCode() + " chưa được ghi nhận trên Blockchain: " + transaction.getStatus(),
+                        "/dashboard/certificates");
+            }
+        }
         return saved;
     }
 

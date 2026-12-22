@@ -158,6 +158,12 @@ public class MaterialController {
         return service.versions(id, actorId(jwt), roles(jwt));
     }
 
+    @PostMapping("/versions/{versionId}/retry-blockchain")
+    @PreAuthorize("hasAnyRole('ADMIN','ISSUER')")
+    public MaterialVersionResponse retryBlockchain(@PathVariable UUID versionId, @AuthenticationPrincipal Jwt jwt) {
+        return service.retryBlockchain(versionId, actorId(jwt), roles(jwt));
+    }
+
     @GetMapping("/versions/{versionId}/download")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ByteArrayResource> download(@PathVariable UUID versionId, @AuthenticationPrincipal Jwt jwt) {

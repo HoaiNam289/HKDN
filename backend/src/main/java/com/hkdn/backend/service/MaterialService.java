@@ -33,6 +33,8 @@ public class MaterialService {
     private final Path storageRoot;
     private final long maxBytes;
     private final AuditService audit;
+    private BlockchainService blockchain;
+    private NotificationService notifications;
 
     public MaterialService(
             MaterialRepository materials,
@@ -62,6 +64,16 @@ public class MaterialService {
     @Autowired(required = false)
     public void setMaterialSignatures(MaterialSignatureService materialSignatures) {
         this.materialSignatures = materialSignatures;
+    }
+
+    @Autowired(required = false)
+    public void setBlockchain(BlockchainService blockchain) {
+        this.blockchain = blockchain;
+    }
+
+    @Autowired(required = false)
+    public void setNotifications(NotificationService notifications) {
+        this.notifications = notifications;
     }
 
     @Transactional
@@ -124,7 +136,11 @@ public class MaterialService {
         Material savedMaterial = materials.save(m);
         MaterialVersion savedVersion = storeVersion(savedMaterial, file, actor);
         audit.record(actorId, "MATERIAL_UPLOADED", "MATERIAL", savedMaterial.getId().toString(), savedVersion.getContentHash());
-        return MaterialResponse.from(savedMaterial, MaterialVersionResponse.from(savedVersion));
+        if (notifications != null) {
+            notifications.createForRole("ADMIN", "MATERIAL_PENDING_REVIEW", "Có học liệu chờ duyệt",
+                    "Học liệu \"" + savedMaterial.getTitle() + "\" đang chờ duyệt.", "/dashboard/materials");
+        }
+        return MaterialResponse.from(savedMaterial, versionResponse(savedVersion));
     }
 
     @Transactional(readOnly = true)
@@ -199,7 +215,7 @@ public class MaterialService {
         m.setReviewedAt(null);
         materials.save(m);
         audit.record(actorId, "MATERIAL_VERSION_UPLOADED", "MATERIAL", id.toString(), saved.getContentHash());
-        return MaterialVersionResponse.from(saved);
+        return versionResponse(saved);
     }
 
     @Transactional(readOnly = true)
@@ -209,12 +225,34 @@ public class MaterialService {
         return visibleVersions(id, roles);
     }
 
+    @Transactional
+    public MaterialVersionResponse retryBlockchain(UUID versionId, UUID actorId, Set<String> roles) {
+        MaterialVersion version = versions.findById(versionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Khong tim thay phien ban hoc lieu"));
+        assertOwnerOrAdmin(version.getMaterial(), actorId, roles);
+        if (version.getSignatureId() == null) {
+            throw new BusinessException("Material version must be signed before Blockchain retry");
+        }
+        if (blockchain == null) {
+            throw new BusinessException("Blockchain integration is not available");
+        }
+        BlockchainTransaction transaction = blockchain.recordMaterial(version);
+        audit.record(actorId, "MATERIAL_BLOCKCHAIN_RETRY", "MATERIAL_VERSION", versionId.toString(),
+                transaction.getStatus().name());
+        if (notifications != null && transaction.getStatus() != BlockchainStatus.CONFIRMED) {
+            notifications.create(actorId, "BLOCKCHAIN_RETRY_REQUIRED", "Blockchain can xu ly lai",
+                    "Phien ban hoc lieu " + version.getVersionNumber() + " chua duoc ghi nhan tren Blockchain.",
+                    "/materials/" + version.getMaterial().getId());
+        }
+        return MaterialVersionResponse.from(version, transaction);
+    }
+
     private List<MaterialVersionResponse> visibleVersions(UUID id, Set<String> roles) {
         Stream<MaterialVersion> stream = roles.contains("STUDENT")
                 ? versions.findFirstByMaterialIdOrderByVersionNumberDesc(id).stream()
                 : versions.findByMaterialIdOrderByVersionNumberDesc(id).stream();
         return stream
-                .map(MaterialVersionResponse::from)
+                .map(this::versionResponse)
                 .toList();
     }
 
@@ -389,8 +427,13 @@ public class MaterialService {
 
     private MaterialResponse toResponse(Material m) {
         List<MaterialVersion> list = versions.findByMaterialIdOrderByVersionNumberDesc(m.getId());
-        MaterialVersionResponse latest = list.isEmpty() ? null : MaterialVersionResponse.from(list.get(0));
+        MaterialVersionResponse latest = list.isEmpty() ? null : versionResponse(list.get(0));
         return MaterialResponse.from(m, latest);
+    }
+
+    private MaterialVersionResponse versionResponse(MaterialVersion version) {
+        return MaterialVersionResponse.from(version,
+                blockchain == null ? null : blockchain.latestTransaction(version).orElse(null));
     }
 
     private boolean isPdfHeader(byte[] bytes) {
@@ -413,7 +456,15 @@ public class MaterialService {
         if (materialSignatures != null) {
             materialSignatures.signLatestVersion(id, reviewerId);
         }
+        MaterialVersion latest = versions.findFirstByMaterialIdOrderByVersionNumberDesc(id).orElse(null);
+        if (blockchain != null && latest != null && latest.getSignatureId() != null) {
+            blockchain.recordMaterial(latest);
+        }
         audit.record(reviewerId, "MATERIAL_APPROVED", "MATERIAL", id.toString(), "APPROVED");
+        if (notifications != null) {
+            notifications.create(material.getOwner().getId(), "MATERIAL_APPROVED", "Học liệu đã được duyệt",
+                    "Học liệu \"" + material.getTitle() + "\" đã được duyệt và ký số.", "/my-materials");
+        }
         return toResponse(saved);
     }
 
@@ -431,6 +482,10 @@ public class MaterialService {
         material.setRejectReason(normalizedReason);
         Material saved = materials.save(material);
         audit.record(reviewerId, "MATERIAL_REJECTED", "MATERIAL", id.toString(), normalizedReason);
+        if (notifications != null) {
+            notifications.create(material.getOwner().getId(), "MATERIAL_REJECTED", "Học liệu bị từ chối",
+                    "Học liệu \"" + material.getTitle() + "\" bị từ chối: " + normalizedReason, "/my-materials");
+        }
         return toResponse(saved);
     }
 

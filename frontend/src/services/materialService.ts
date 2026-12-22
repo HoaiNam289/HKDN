@@ -188,6 +188,13 @@ export const materialService = {
     return response.data;
   },
 
+  async retryBlockchain(versionId: string): Promise<MaterialVersionResponse> {
+    const response = await api.post<MaterialVersionResponse>(
+      `/materials/versions/${versionId}/retry-blockchain`
+    );
+    return response.data;
+  },
+
   async getDetail(id: string): Promise<MaterialDetailResponse> {
     const response = await api.get<MaterialDetailResponse>(`/materials/${id}`);
     return response.data;
