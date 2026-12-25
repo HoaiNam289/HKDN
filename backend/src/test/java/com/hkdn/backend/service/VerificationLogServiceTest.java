@@ -55,7 +55,7 @@ class VerificationLogServiceTest {
     @Test
     void recordStoresCertificateCodeMethodAndResult() {
         VerificationResponse valid = new VerificationResponse("VALID", true, true, "CERT-TEST-002",
-                "Chung chi", "Nhuan", "UTH", Instant.now(), null, "ok", "hash", null, "UNAVAILABLE", null, null);
+                "Chung chi", "Nhuan", "UTH", Instant.now(), null, "ok", "hash", null, "UNAVAILABLE", null, null, null, null, null);
 
         service.record(VerificationLogService.METHOD_CODE, "cert-test-002", valid, "127.0.0.1");
 

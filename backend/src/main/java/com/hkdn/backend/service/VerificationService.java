@@ -1,6 +1,8 @@
 package com.hkdn.backend.service;
 
 import com.hkdn.backend.dto.VerificationResponse;
+import com.hkdn.backend.entity.BlockchainStatus;
+import com.hkdn.backend.entity.BlockchainTransaction;
 import com.hkdn.backend.entity.Certificate;
 import com.hkdn.backend.entity.CertificateStatus;
 import com.hkdn.backend.entity.DigitalSignature;
@@ -36,6 +38,8 @@ public class VerificationService {
     public static final String BLOCKCHAIN_CONFIRMED = "CONFIRMED";
     public static final String BLOCKCHAIN_MISMATCH = "MISMATCH";
     public static final String BLOCKCHAIN_UNAVAILABLE = "UNAVAILABLE";
+    /** Ma bam co tren chuoi nhung da bi thu hoi tren hop dong. */
+    public static final String BLOCKCHAIN_REVOKED = "REVOKED";
 
     @Transactional(readOnly = true)
     public VerificationResponse certificate(String code) {
@@ -67,18 +71,31 @@ public class VerificationService {
             return response(certificate, "UNVERIFIED", signatureValid, hashValid,
                     "Certificate hash is not recorded on blockchain", blockchainStatus);
         }
+        if (BLOCKCHAIN_REVOKED.equals(blockchainStatus)) {
+            return response(certificate, "UNVERIFIED", signatureValid, hashValid,
+                    "Certificate is revoked on blockchain", blockchainStatus);
+        }
         return response(certificate, "VALID", signatureValid, hashValid, "Certificate is valid", blockchainStatus);
     }
 
     /**
-     * Doi chieu ma bam voi Blockchain.
-     * CONFIRMED: ma bam co tren chuoi; MISMATCH: Blockchain hoat dong nhung khong co ma bam nay;
+     * Doi chieu ma bam voi Blockchain (doc ban ghi tren hop dong EduCertifyRegistry).
+     * CONFIRMED: ma bam co tren chuoi; REVOKED: co tren chuoi nhung da bi thu hoi;
+     * MISMATCH: Blockchain hoat dong nhung khong co ma bam nay;
      * UNAVAILABLE: chua cau hinh Blockchain hoac khong ket noi duoc (khong lam hong ket qua xac thuc).
      */
     private String blockchainStatus(String hash) {
         try {
             if (!blockchain.available()) {
                 return BLOCKCHAIN_UNAVAILABLE;
+            }
+            Optional<BlockchainLookup> record = blockchain.lookup(hash);
+            if (record.isPresent()) {
+                BlockchainLookup found = record.get();
+                if (!found.registered()) {
+                    return BLOCKCHAIN_MISMATCH;
+                }
+                return found.revoked() ? BLOCKCHAIN_REVOKED : BLOCKCHAIN_CONFIRMED;
             }
             return blockchain.verify(hash)
                     .map(onChain -> onChain ? BLOCKCHAIN_CONFIRMED : BLOCKCHAIN_MISMATCH)
@@ -105,10 +122,25 @@ public class VerificationService {
 
     private VerificationResponse response(Certificate certificate, String status, boolean signatureValid,
                                           boolean hashValid, String message, String blockchainStatus) {
+        BlockchainTransaction confirmed = blockchainStatus == null ? null : confirmedTransaction(certificate);
         return new VerificationResponse(status, signatureValid, hashValid, certificate.getCode(),
                 certificate.getTitle(), certificate.getRecipientName(), certificate.getIssuerName(),
                 certificate.getIssuedAt(), certificate.getExpiresAt(), message,
                 certificate.getContentHash(), certificate.getBlockchainTxHash(), blockchainStatus,
-                certificate.getRevokedAt(), certificate.getRevocationReason());
+                certificate.getRevokedAt(), certificate.getRevocationReason(),
+                confirmed == null ? null : confirmed.getBlockNumber(),
+                confirmed == null ? null : confirmed.getNetwork(),
+                confirmed == null ? null : confirmed.getConfirmedAt());
+    }
+
+    /** Giao dich ghi chung chi len Blockchain da duoc xac nhan (null neu chua co hoac loi). */
+    private BlockchainTransaction confirmedTransaction(Certificate certificate) {
+        try {
+            return blockchain.latestTransaction(certificate)
+                    .filter(transaction -> transaction.getStatus() == BlockchainStatus.CONFIRMED)
+                    .orElse(null);
+        } catch (RuntimeException exception) {
+            return null;
+        }
     }
 }
