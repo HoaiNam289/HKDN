@@ -85,11 +85,12 @@ public class MaterialVerificationService {
                         : lookup.registered() ? "CONFIRMED" : "MISMATCH")
                 .orElse("MISMATCH");
         if ("REVOKED".equals(chainStatus)) {
-            return response(version, signature, "UNVERIFIED", false,
+            // Chu ky so van dung; chi Blockchain khong xac nhan.
+            return response(version, signature, "UNVERIFIED", true,
                     "Material version is revoked", chainStatus);
         }
         if ("MISMATCH".equals(chainStatus)) {
-            return response(version, signature, "UNVERIFIED", false,
+            return response(version, signature, "UNVERIFIED", true,
                     "Material hash is not registered on Blockchain", chainStatus);
         }
         return response(version, signature, "VALID", true, "Material is authentic", chainStatus);
