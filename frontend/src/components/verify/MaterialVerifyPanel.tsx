@@ -6,6 +6,7 @@ import {
   FileText,
   FileUp,
   Layers,
+  Link as LinkIcon,
   Loader2,
   PenLine,
   X,
@@ -29,7 +30,7 @@ const MATERIAL_VIEW: Record<MaterialVerificationStatus, { label: string; badge: 
     detail: 'File trùng khớp với học liệu đã được duyệt và ký số. Nội dung chưa bị chỉnh sửa.',
   },
   UNVERIFIED: {
-    label: 'Chữ ký không hợp lệ',
+    label: 'Không xác thực được',
     badge: 'danger',
     detail: 'Tìm thấy học liệu nhưng chữ ký số không khớp. Không nên sử dụng file này.',
   },
@@ -57,6 +58,26 @@ const MATERIAL_VIEW: Record<MaterialVerificationStatus, { label: string; badge: 
     label: 'File không hợp lệ',
     badge: 'danger',
     detail: 'Không đọc được file. Vui lòng chọn lại file học liệu.',
+  },
+};
+
+/** Ket qua doi chieu Blockchain cua phien ban hoc lieu. */
+const CHAIN_VIEW: Record<string, { label: string; badge: BadgeStatus }> = {
+  CONFIRMED: { label: 'Khớp dữ liệu on-chain', badge: 'success' },
+  REVOKED: { label: 'Đã thu hồi on-chain', badge: 'danger' },
+  MISMATCH: { label: 'Không có trên Blockchain', badge: 'danger' },
+  UNAVAILABLE: { label: 'Chưa đối chiếu được', badge: 'default' },
+};
+
+/** Khi chu ky dung nhung Blockchain khong xac nhan, ket qua UNVERIFIED mang ly do nay. */
+const CHAIN_UNVERIFIED_VIEW: Record<string, { label: string; detail: string }> = {
+  REVOKED: {
+    label: 'Phiên bản đã bị thu hồi',
+    detail: 'Chữ ký số đúng nhưng phiên bản học liệu này đã bị thu hồi trên Blockchain. Không nên sử dụng file này.',
+  },
+  MISMATCH: {
+    label: 'Không có trên Blockchain',
+    detail: 'Chữ ký số đúng nhưng mã băm của file chưa được ghi trên Blockchain, nên chưa thể xác nhận đầy đủ.',
   },
 };
 
@@ -105,7 +126,14 @@ const MaterialVerifyPanel: React.FC = () => {
     }
   };
 
-  const view = result ? MATERIAL_VIEW[result.status] ?? MATERIAL_VIEW.INVALID : null;
+  const baseView = result ? MATERIAL_VIEW[result.status] ?? MATERIAL_VIEW.INVALID : null;
+  // UNVERIFIED co the do chu ky sai hoac do Blockchain (thu hoi / khong co ban ghi): hien dung ly do.
+  const chainReason =
+    result?.status === 'UNVERIFIED' && result.blockchainStatus
+      ? CHAIN_UNVERIFIED_VIEW[result.blockchainStatus]
+      : undefined;
+  const view = baseView && chainReason ? { ...baseView, ...chainReason } : baseView;
+  const chain = result?.blockchainStatus ? CHAIN_VIEW[result.blockchainStatus] : undefined;
 
   return (
     <div className="space-y-5">
@@ -233,6 +261,31 @@ const MaterialVerifyPanel: React.FC = () => {
                 </dd>
               </div>
             </dl>
+          )}
+
+          {chain && (
+            <div className="rounded-xl border border-slate-200 p-3 space-y-2 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+                  <LinkIcon className="w-3.5 h-3.5" /> Blockchain
+                </span>
+                <StatusBadge status={chain.badge} dot>
+                  {chain.label}
+                </StatusBadge>
+              </div>
+              {(result.blockchainBlockNumber != null || result.blockchainNetwork || result.blockchainConfirmedAt) && (
+                <p className="text-slate-600">
+                  {result.blockchainBlockNumber != null && <>Block #{result.blockchainBlockNumber} · </>}
+                  {result.blockchainNetwork && <>{result.blockchainNetwork} · </>}
+                  Xác nhận lúc {formatDateTime(result.blockchainConfirmedAt)}
+                </p>
+              )}
+              {result.blockchainTxHash && (
+                <p className="font-mono text-[11px] text-slate-600 bg-slate-50 px-2 py-1 rounded border border-slate-200 break-all">
+                  {result.blockchainTxHash}
+                </p>
+              )}
+            </div>
           )}
 
           {result.contentHash && (
