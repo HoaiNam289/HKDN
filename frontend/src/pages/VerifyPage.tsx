@@ -62,6 +62,11 @@ const BLOCKCHAIN_VIEW: Record<BlockchainStatus, { label: string; badge: BadgeSta
     badge: 'success',
     detail: 'Mã băm của chứng chỉ đã được ghi nhận trên Blockchain.',
   },
+  REVOKED: {
+    label: 'Đã thu hồi on-chain',
+    badge: 'danger',
+    detail: 'Mã băm có trên Blockchain nhưng đã bị đánh dấu thu hồi trên hợp đồng. Chứng chỉ không còn giá trị.',
+  },
   MISMATCH: {
     label: 'Không khớp on-chain',
     badge: 'danger',
@@ -695,6 +700,24 @@ export const VerifyPage: React.FC = () => {
                       <p className="text-xs sm:text-sm text-slate-600">
                         {BLOCKCHAIN_VIEW[result.blockchainStatus].detail}
                       </p>
+                    )}
+                    {(result.blockchainBlockNumber != null || result.blockchainNetwork || result.blockchainConfirmedAt) && (
+                      <dl className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                        <div className="rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1.5">
+                          <dt className="text-slate-500">Số block</dt>
+                          <dd className="font-mono font-semibold text-slate-800">
+                            {result.blockchainBlockNumber != null ? `#${result.blockchainBlockNumber}` : '—'}
+                          </dd>
+                        </div>
+                        <div className="rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1.5">
+                          <dt className="text-slate-500">Mạng</dt>
+                          <dd className="font-semibold text-slate-800 truncate">{result.blockchainNetwork ?? '—'}</dd>
+                        </div>
+                        <div className="rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1.5">
+                          <dt className="text-slate-500">Xác nhận lúc</dt>
+                          <dd className="font-semibold text-slate-800">{formatDateTime(result.blockchainConfirmedAt)}</dd>
+                        </div>
+                      </dl>
                     )}
                     {result.blockchainTxHash ? (
                       <div className="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200 font-mono text-xs text-slate-800">

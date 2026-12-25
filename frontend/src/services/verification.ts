@@ -11,8 +11,11 @@ export type VerificationStatus =
   | 'NOT_FOUND'
   | 'INVALID';
 
-/** CONFIRMED: ma bam co tren chuoi; MISMATCH: khong co tren chuoi; UNAVAILABLE: chua ket noi Blockchain. */
-export type BlockchainStatus = 'CONFIRMED' | 'MISMATCH' | 'UNAVAILABLE';
+/**
+ * CONFIRMED: ma bam co tren chuoi; REVOKED: co tren chuoi nhung da bi thu hoi;
+ * MISMATCH: khong co tren chuoi; UNAVAILABLE: chua ket noi Blockchain.
+ */
+export type BlockchainStatus = 'CONFIRMED' | 'REVOKED' | 'MISMATCH' | 'UNAVAILABLE';
 
 export interface VerificationResult {
   status: VerificationStatus;
@@ -33,6 +36,10 @@ export interface VerificationResult {
   revokedAt: string | null;
   /** Ly do thu hoi do don vi cap ghi (chi co khi status = REVOKED). */
   revocationReason: string | null;
+  /** Giao dich ghi chung chi len Blockchain (chi co khi da xac nhan). */
+  blockchainBlockNumber: number | null;
+  blockchainNetwork: string | null;
+  blockchainConfirmedAt: string | null;
 }
 
 /** Ket qua xac thuc file hoc lieu (khop voi MaterialVerificationResponse.java). */
