@@ -7,12 +7,14 @@ import com.hkdn.backend.entity.MaterialReviewStatus;
 import com.hkdn.backend.entity.MaterialStatus;
 import com.hkdn.backend.entity.MaterialVersion;
 import com.hkdn.backend.entity.User;
+import com.hkdn.backend.repository.BlockchainTransactionRepository;
 import com.hkdn.backend.repository.DigitalSignatureRepository;
 import com.hkdn.backend.repository.MaterialVerificationRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
 
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
@@ -146,5 +148,71 @@ class MaterialVerificationServiceTest {
 
     private static MockMultipartFile upload(byte[] bytes) {
         return new MockMultipartFile("file", "hoc-lieu.pdf", "application/pdf", bytes);
+    }
+
+    @Test
+    void validAndConfirmedWhenRegisteredOnChain() {
+        BlockchainGateway gateway = connectBlockchain();
+        DigitalSignature signature = signedBy("Can bo duyet");
+        when(signatureService.verify(signature, hash)).thenReturn(true);
+        when(gateway.lookup(hash)).thenReturn(Optional.of(onChain(true, false)));
+
+        MaterialVerificationResponse result = service.verifyHash(hash);
+
+        assertEquals("VALID", result.status());
+        assertEquals("CONFIRMED", result.blockchainStatus());
+    }
+
+    @Test
+    void revokedOnChainKeepsSignatureValidButIsUnverified() {
+        BlockchainGateway gateway = connectBlockchain();
+        DigitalSignature signature = signedBy("Can bo duyet");
+        when(signatureService.verify(signature, hash)).thenReturn(true);
+        when(gateway.lookup(hash)).thenReturn(Optional.of(onChain(true, true)));
+
+        MaterialVerificationResponse result = service.verifyHash(hash);
+
+        assertEquals("UNVERIFIED", result.status());
+        assertEquals("REVOKED", result.blockchainStatus());
+        assertTrue(result.signatureValid());
+    }
+
+    @Test
+    void notRegisteredOnChainKeepsSignatureValidButIsUnverified() {
+        BlockchainGateway gateway = connectBlockchain();
+        DigitalSignature signature = signedBy("Can bo duyet");
+        when(signatureService.verify(signature, hash)).thenReturn(true);
+        when(gateway.lookup(hash)).thenReturn(Optional.of(onChain(false, false)));
+
+        MaterialVerificationResponse result = service.verifyHash(hash);
+
+        assertEquals("UNVERIFIED", result.status());
+        assertEquals("MISMATCH", result.blockchainStatus());
+        assertTrue(result.signatureValid());
+    }
+
+    @Test
+    void badSignatureIsUnverifiedWithoutBlockchainReason() {
+        connectBlockchain();
+        DigitalSignature signature = signedBy("Can bo duyet");
+        when(signatureService.verify(signature, hash)).thenReturn(false);
+
+        MaterialVerificationResponse result = service.verifyHash(hash);
+
+        assertEquals("UNVERIFIED", result.status());
+        assertFalse(result.signatureValid());
+        assertNull(result.blockchainStatus());
+    }
+
+    private BlockchainGateway connectBlockchain() {
+        BlockchainGateway gateway = mock(BlockchainGateway.class);
+        when(gateway.available()).thenReturn(true);
+        service.setBlockchain(new BlockchainService(gateway, mock(BlockchainTransactionRepository.class)));
+        return gateway;
+    }
+
+    private static BlockchainLookup onChain(boolean registered, boolean revoked) {
+        return new BlockchainLookup(registered, 2, 1, revoked, "0x0000000000000000000000000000000000000001",
+                BigInteger.valueOf(1_766_400_000L));
     }
 }
