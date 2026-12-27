@@ -37,7 +37,7 @@ Cập nhật: 2026-12-22. Chỉ đánh dấu PASS khi có bằng chứng chạy 
 
 - [x] Terms/Privacy là bản dự thảo minh bạch, có liên kết và không invent pháp nhân/kênh liên hệ.
 - [x] Lighthouse mobile trang Home: Accessibility 100, Best Practices 100, SEO 100; đã sửa lỗi tương phản footer/tagline. Chưa audit toàn bộ route.
-- [ ] Vite chunk warning và dependency cleanup chưa xử lý; không dùng `npm audit fix --force`.
+- [x] Vite chunk warning đã xử lý bằng lazy route (file JS ban đầu 289 kB); `package-lock.json` đã đồng bộ để `npm ci` chạy được; không dùng `npm audit fix --force`.
 - [ ] `npm audit` còn cảnh báo từ Hardhat dependency tree, cần đánh giá trước production.
 
 ## Bằng chứng kiểm thử
