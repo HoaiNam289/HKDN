@@ -132,6 +132,34 @@ class MaterialServiceTest {
     }
 
     @Test
+    void ownerWhoIsAlsoStudentCanReadOwnPendingMaterialWithFullHistory() {
+        UUID id = UUID.randomUUID();
+        Material pending = material(id);
+        MaterialVersion first = new MaterialVersion();
+        first.setMaterial(pending);
+        first.setVersionNumber(1);
+        MaterialVersion latest = new MaterialVersion();
+        latest.setMaterial(pending);
+        latest.setVersionNumber(2);
+        when(materials.findById(id)).thenReturn(Optional.of(pending));
+        when(versions.findFirstByMaterialIdOrderByVersionNumberDesc(id)).thenReturn(Optional.of(latest));
+        when(versions.findByMaterialIdOrderByVersionNumberDesc(id)).thenReturn(List.of(latest, first));
+
+        var detail = service.get(id, ownerId, Set.of("STUDENT", "ISSUER"));
+
+        assertEquals(List.of(2, 1), detail.versions().stream().map(v -> v.versionNumber()).toList());
+    }
+
+    @Test
+    void studentIssuerStillCannotReadAnotherIssuersPendingMaterial() {
+        UUID id = UUID.randomUUID();
+        when(materials.findById(id)).thenReturn(Optional.of(material(id)));
+
+        assertThrows(AccessDeniedException.class,
+                () -> service.get(id, UUID.randomUUID(), Set.of("STUDENT", "ISSUER")));
+    }
+
+    @Test
     void materialDetailShowsStudentsOnlyTheLatestVersionAndOwnersTheHistory() {
         UUID id = UUID.randomUUID();
         Material approved = material(id);

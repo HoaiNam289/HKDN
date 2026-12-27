@@ -169,7 +169,7 @@ public class MaterialService {
     public MaterialDetailResponse get(UUID id, UUID actorId, Set<String> roles) {
         Material material = find(id);
         assertCanView(material, actorId, roles);
-        return MaterialDetailResponse.from(material, visibleVersions(id, roles));
+        return MaterialDetailResponse.from(material, visibleVersions(material, actorId, roles));
     }
 
     @Transactional
@@ -222,7 +222,7 @@ public class MaterialService {
     public List<MaterialVersionResponse> versions(UUID id, UUID actorId, Set<String> roles) {
         Material material = find(id);
         assertCanView(material, actorId, roles);
-        return visibleVersions(id, roles);
+        return visibleVersions(material, actorId, roles);
     }
 
     @Transactional
@@ -247,8 +247,9 @@ public class MaterialService {
         return MaterialVersionResponse.from(version, transaction);
     }
 
-    private List<MaterialVersionResponse> visibleVersions(UUID id, Set<String> roles) {
-        Stream<MaterialVersion> stream = roles.contains("STUDENT")
+    private List<MaterialVersionResponse> visibleVersions(Material material, UUID actorId, Set<String> roles) {
+        UUID id = material.getId();
+        Stream<MaterialVersion> stream = studentView(material, actorId, roles)
                 ? versions.findFirstByMaterialIdOrderByVersionNumberDesc(id).stream()
                 : versions.findByMaterialIdOrderByVersionNumberDesc(id).stream();
         return stream
@@ -261,7 +262,7 @@ public class MaterialService {
         MaterialVersion v = versions.findById(versionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiên bản học liệu"));
         assertCanView(v.getMaterial(), actorId, roles);
-        if (roles.contains("STUDENT")) {
+        if (studentView(v.getMaterial(), actorId, roles)) {
             MaterialVersion latest = versions.findByMaterialIdOrderByVersionNumberDesc(v.getMaterial().getId())
                     .stream().findFirst()
                     .orElseThrow(() -> new ResourceNotFoundException("Khong tim thay phien ban hoc lieu"));
@@ -516,6 +517,7 @@ public class MaterialService {
 
     private void assertCanView(Material material, UUID actorId, Set<String> roles) {
         if (roles.contains("ADMIN")) return;
+        if (isOwner(material, actorId, roles)) return;
         if (roles.contains("STUDENT")) {
             if (material.getStatus() != MaterialStatus.ACTIVE || material.getReviewStatus() != MaterialReviewStatus.APPROVED) {
                 throw new AccessDeniedException("Material is not available to students");
@@ -523,6 +525,17 @@ public class MaterialService {
             return;
         }
         assertOwnerOrAdmin(material, actorId, roles);
+    }
+
+    /** Can bo (ISSUER) la chu so huu hoc lieu; dung cho ca tai khoan vua la sinh vien vua la can bo. */
+    private boolean isOwner(Material material, UUID actorId, Set<String> roles) {
+        return roles.contains("ISSUER") && material.getOwner() != null && actorId != null
+                && actorId.equals(material.getOwner().getId());
+    }
+
+    /** Chi ap gioi han cua sinh vien khi nguoi xem khong phai admin hay chu so huu hoc lieu. */
+    private boolean studentView(Material material, UUID actorId, Set<String> roles) {
+        return roles.contains("STUDENT") && !roles.contains("ADMIN") && !isOwner(material, actorId, roles);
     }
 
     private void assertOwnerOrAdmin(Material material, UUID actorId, Set<String> roles) {
