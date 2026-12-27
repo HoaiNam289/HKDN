@@ -1,41 +1,44 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import './App.css'
+import { AuthProvider } from './auth/AuthContext'
+import { RequireAuth, RequireRole } from './auth/RouteGuards'
 
 // Layouts
 import DashboardLayout from './layouts/DashboardLayout'
 import UserLayout from './layouts/UserLayout'
 
+// Cac trang duoc tai khi mo (lazy) de file JS ban dau nho hon
 // Admin Pages (giữ nguyên)
-import LoginPage from './pages/LoginPage'
-import DashboardPage from './pages/DashboardPage'
-import CertificatesPage from './pages/CertificatesPage'
-import MaterialsPage from './pages/MaterialsPage'
-import MyMaterialsPage from './pages/MyMaterialsPage'
-import MaterialDetailPage from './pages/MaterialDetailPage'
-import UsersPage from './pages/UsersPage'
-import VerifyPage from './pages/VerifyPage'
-import VerificationHistoryPage from './pages/VerificationHistoryPage'
-import AuditLogPage from './pages/AuditLogPage'
-import RegisterPage from './pages/RegisterPage'
-import ForgotPasswordPage from './pages/ForgotPasswordPage'
-import ResetPasswordPage from './pages/ResetPasswordPage'
-import TermsPage from './pages/TermsPage'
-import PrivacyPage from './pages/PrivacyPage'
-import { AuthProvider } from './auth/AuthContext'
-import { RequireAuth, RequireRole } from './auth/RouteGuards'
+const LoginPage = lazy(() => import('./pages/LoginPage'))
+const DashboardPage = lazy(() => import('./pages/DashboardPage'))
+const CertificatesPage = lazy(() => import('./pages/CertificatesPage'))
+const MaterialsPage = lazy(() => import('./pages/MaterialsPage'))
+const MyMaterialsPage = lazy(() => import('./pages/MyMaterialsPage'))
+const MaterialDetailPage = lazy(() => import('./pages/MaterialDetailPage'))
+const UsersPage = lazy(() => import('./pages/UsersPage'))
+const VerifyPage = lazy(() => import('./pages/VerifyPage'))
+const VerificationHistoryPage = lazy(() => import('./pages/VerificationHistoryPage'))
+const AuditLogPage = lazy(() => import('./pages/AuditLogPage'))
+const RegisterPage = lazy(() => import('./pages/RegisterPage'))
+const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'))
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'))
+const TermsPage = lazy(() => import('./pages/TermsPage'))
+const PrivacyPage = lazy(() => import('./pages/PrivacyPage'))
 
 // User Portal Pages (mới)
-import HomePage from './pages/user/HomePage'
-import StudentDashboard from './pages/user/StudentDashboard'
-import MyCertificates from './pages/user/MyCertificates'
-import MaterialLibrary from './pages/user/MaterialLibrary'
-import UserProfile from './pages/user/UserProfile'
-import IssuerDashboardPage from './pages/IssuerDashboardPage'
+const HomePage = lazy(() => import('./pages/user/HomePage'))
+const StudentDashboard = lazy(() => import('./pages/user/StudentDashboard'))
+const MyCertificates = lazy(() => import('./pages/user/MyCertificates'))
+const MaterialLibrary = lazy(() => import('./pages/user/MaterialLibrary'))
+const UserProfile = lazy(() => import('./pages/user/UserProfile'))
+const IssuerDashboardPage = lazy(() => import('./pages/IssuerDashboardPage'))
 
 function App() {
   return (
     <AuthProvider>
     <BrowserRouter>
+      <Suspense fallback={<div className="p-8 text-center text-gray-500">Đang tải...</div>}>
       <Routes>
         {/* ========== Trang đăng nhập ========== */}
         <Route path="/login" element={<LoginPage />} />
@@ -123,6 +126,7 @@ function App() {
         <Route path="/" element={<Navigate to="/home" replace />} />
         <Route path="*" element={<Navigate to="/home" replace />} />
       </Routes>
+      </Suspense>
     </BrowserRouter>
     </AuthProvider>
   )
